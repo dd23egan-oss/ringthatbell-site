@@ -1267,7 +1267,7 @@ try { var _cc = localStorage.getItem('rtb_cfg_v1'); if (_cc) CONFIG = JSON.parse
 // ---------- static-site adapter ----------
 // The pages are served from GitHub Pages; the data still comes live from the
 // Google Sheet through the league's Apps Script JSON API.
-var RTB_BUILD = '1127.1835';
+var RTB_BUILD = '1201.1951';
 window.RTB_BUILD = RTB_BUILD;
 var API_URL = 'https://script.google.com/macros/s/AKfycbzkXxO6P94GnRy9l3Uu9982gwv2D_BP1JF31diQ2KLCoAc-cr7jSWFenzf7KrXeHgevBQ/exec';
 var google = { script: {} };
@@ -5220,8 +5220,36 @@ function showCurSub() {
 // deterministic clinch / elimination math for the current season (14-game regular season).
 // A top-5 overall record always locks an auto bid in our format; Premier top-2 and the
 // Second title are shorter doors. Ties count against, so everything runs a shade conservative.
+// Exact clinch answers (tiebreakers included) from the scenario engine, once two weeks or fewer remain.
+// Returns { po, bye, div } maps of owner -> 'in' | 'out' | 'open', or null when it does not apply or cannot be certified.
+function curExactClinch_(c) {
+  try {
+    if (!CUR || !CUR.schedule || !CUR.schedule.rows || !CUR.games) return null;
+    var gi = ix(CUR.games), last = 0;
+    CUR.games.rows.forEach(function (r) { last = Math.max(last, Number(r[gi.Week]) || 0); });
+    if (c.played !== last) return null;                     // only for the standings as they stand now
+    var sc = ix(CUR.schedule), seen = {}, remG = [], left = {};
+    CUR.schedule.rows.forEach(function (r) {
+      var wk = Number(r[sc.Week]), h = String(r[sc.Home] || ''), a = String(r[sc.Away] || '');
+      var po = sc.Playoff != null && (r[sc.Playoff] === true || String(r[sc.Playoff]).toUpperCase() === 'TRUE');
+      if (!wk || wk <= c.played || po || !c.st[h] || !c.st[a] || seen[wk + h + a]) return;
+      seen[wk + h + a] = 1; remG.push([h, a, wk]);
+    });
+    remG.sort(function (p, q) { return p[2] - q[2]; });
+    if (!remG.length || remG.length > 12) return null;
+    remG.forEach(function (g) { left[g[0]] = (left[g[0]] || 0) + 1; left[g[1]] = (left[g[1]] || 0) + 1; });
+    if (!c.owners.every(function (o) { return (left[o] || 0) === Math.max(0, 14 - c.st[o].w - c.st[o].l); })) return null;
+    var out = {}, kinds = ['po', 'bye', 'div'];
+    for (var i = 0; i < kinds.length; i++) {
+      var E = scenOk_(c, remG, kinds[i]);
+      if (!E) return null;
+      out[kinds[i]] = scenStatus_(E, kinds[i]);
+    }
+    return out;
+  } catch (e) { return null; }
+}
 function curPlayoffMath_(c) {
-  var owners = c.owners;
+  var owners = c.owners, EX = curExactClinch_(c);
   var remain = {}, maxWv = {};
   owners.forEach(function (o) {
     remain[o] = Math.max(0, 14 - c.st[o].w - c.st[o].l);
@@ -5261,12 +5289,14 @@ function curPlayoffMath_(c) {
   else owners.forEach(function (o) { if ((c.auto || []).indexOf(o) === -1) bench = Math.max(bench, c.st[o].pf); });
   // division title: more wins than any division rival can still reach
   function divClinched(o) {
+    if (EX) return EX.div[o] === 'in';
     var rv = rivals(o);
     return rv.length > 0 && rv.every(function (x) { return c.st[o].w > maxWv[x]; });
   }
   // first-round bye: win the Premier, or out-win everyone except (at most) the top
   // Premier team, who would take the other bye as Premier winner
   function byeClinched(o) {
+    if (EX) return EX.bye[o] === 'in';
     if (c.div[o] === 'Premier' && divClinched(o)) return true;
     var others = owners.filter(function (x) { return x !== o; });
     var prem = others.filter(function (x) { return c.div[x] === 'Premier'; }).map(function (x) { return maxWv[x]; }).sort(function (a, b) { return b - a; });
@@ -5278,8 +5308,8 @@ function curPlayoffMath_(c) {
   function code(o) {
     if (byeClinched(o)) return 'z';
     if (divClinched(o)) return 'y';
-    if (magic(o) === 0) return 'x';
-    if (elim(o).autoDead) return 'e';
+    if (EX ? EX.po[o] === 'in' : magic(o) === 0) return 'x';
+    if (EX ? EX.po[o] === 'out' : elim(o).autoDead) return 'e';
     return '';
   }
   // locked into last place in the division (= relegation in the Premier and Second).
