@@ -6078,13 +6078,100 @@ function scenStatus_(E, kind) {         // per owner: 'in' (every finish), 'out'
   });
   return out;
 }
+// When two teams' only game left is against each other, the winner adds more points than the loser, so a winner who is
+// already ahead on points for stays ahead. The engine treats points for as free, so its lists can carry conditions that
+// this makes certain ("Vik beats Murph AND Vik finishes ahead of Murph") or impossible ("Murph finishes ahead of Vik" when
+// Vik wins). This drops the certain conditions and the impossible lines. Run after the list's own audit (display only).
+function scenTidy_(E, L) {
+  var meet = {}, i, n = 0;
+  for (i = 0; i < E.N; i++) if (E.R[E.ga[i]] === 1 && E.R[E.gb[i]] === 1) { meet[E.ga[i] + '|' + E.gb[i]] = i; meet[E.gb[i] + '|' + E.ga[i]] = i; n++; }
+  if (!n || L.truncated) return L;
+  var x = E.owners.indexOf(L.owner), cl = E.cls[L.kind][x];
+  function state(p, m) {          // pair p = [a, b] "a ahead of b" under results m: 1 certain, 0 impossible, -1 open
+    var gi = meet[p[0] + '|' + p[1]];
+    if (gi == null) return -1;
+    var w = (m >> gi) & 1 ? E.gb[gi] : E.ga[gi], l = w === E.ga[gi] ? E.gb[gi] : E.ga[gi];
+    return E.pfCur[w] >= E.pfCur[l] ? (w === p[0] ? 1 : 0) : -1;
+  }
+  var out = [];
+  L.lines.forEach(function (ln) {
+    if (!ln.cond || !ln.cond.pairs) { out.push(ln); return; }
+    var need = [], m;
+    for (m = 0; m < E.total; m++) if (cl[m] >= 2 && rtbLineMatches(E, ln, x, m)) need.push(m);
+    var live = need.filter(function (mm) { return ln.cond.pairs.every(function (p) { return state(p, mm) !== 0; }); });
+    if (need.length && !live.length) return;                                   // it can never happen
+    var keep = ln.cond.pairs.filter(function (p) { return !live.length || !live.every(function (mm) { return state(p, mm) === 1; }); });
+    if (keep.length === ln.cond.pairs.length) { out.push(ln); return; }
+    var nl = {}; for (var k in ln) nl[k] = ln[k];
+    nl.cond = keep.length ? { key: ln.cond.key + '~', pairs: keep } : null;
+    out.push(nl);
+  });
+  var seen = {}, R = {};
+  for (var k2 in L) R[k2] = L[k2];
+  R.lines = out.filter(function (ln) {                                        // drop exact duplicates the tidying created
+    var key = JSON.stringify([ln.type, ln.k, ln.fixed, ln.val, ln.alts, ln.cond && ln.cond.pairs]);
+    if (seen[key]) return false; seen[key] = 1; return true;
+  });
+  R.lines.sort(function (a, b) { return (a.cond ? 1 : 0) - (b.cond ? 1 : 0); });
+  return R;
+}
+// The 6th seed by scenario, once only a few games still decide who gets in on record (normally the final week).
+// Returns { html, contenders } or null when too many games still matter.
+function scenSix_(c, remG) {
+  var E = scenOk_(c, remG, 'po');
+  if (!E) return null;
+  function fieldAt(m) {
+    return E.owners.filter(function (o, x) {
+      var id = E.cls.po[x][m];
+      if (id < 2) return id === 1;
+      return E.classes[id].terms.some(function (tm) { return tm.pairs.every(function (p) { return E.pfCur[p[0]] > E.pfCur[p[1]]; }); });
+    }).join(',');
+  }
+  var F = [], m, i, rel = [];
+  for (m = 0; m < E.total; m++) F.push(fieldAt(m));
+  for (i = 0; i < E.N; i++) { for (m = 0; m < E.total; m++) if (F[m] !== F[m ^ (1 << i)]) { rel.push(i); break; } }
+  if (rel.length > 3) return null;
+  var groups = {}, order = [];
+  for (var cmb = 0; cmb < (1 << rel.length); cmb++) {
+    var mm = 0; rel.forEach(function (g, j) { if ((cmb >> j) & 1) mm |= 1 << g; });
+    if (!groups[F[mm]]) { groups[F[mm]] = []; order.push(F[mm]); }
+    groups[F[mm]].push(cmb);
+  }
+  function res(g, bit) { var w = bit ? E.gb[g] : E.ga[g], l = bit ? E.ga[g] : E.gb[g]; return '<b>' + E.owners[w] + '</b> beats ' + E.owners[l]; }
+  function describe(cmbs) {           // the results this group of finishes has in common, if that pins it down exactly
+    var fixed = [];
+    rel.forEach(function (g, j) {
+      var b0 = (cmbs[0] >> j) & 1;
+      if (cmbs.every(function (q) { return ((q >> j) & 1) === b0; })) fixed.push(res(g, b0));
+    });
+    if (cmbs.length === (1 << (rel.length - fixed.length))) return [fixed.length ? fixed.join(' and ') : 'Whatever happens'];
+    return cmbs.map(function (q) { return rel.map(function (g, j) { return res(g, (q >> j) & 1); }).join(' and '); });
+  }
+  var rows = '', cont = {}, nRem = {};
+  remG.forEach(function (g) { nRem[g[0]] = (nRem[g[0]] || 0) + 1; nRem[g[1]] = (nRem[g[1]] || 0) + 1; });
+  order.forEach(function (key) {
+    var inSet = key ? key.split(',') : [], left = c.owners.filter(function (o) { return inSet.indexOf(o) === -1; })
+      .sort(function (a, b) { return c.st[b].pf - c.st[a].pf; });
+    if (!left.length) return;
+    var lead = left[0], top = c.st[lead].pf, near = left.slice(1).filter(function (o) { return top - c.st[o].pf <= 40 * Math.max(1, nRem[o] || 0); });
+    cont[lead] = 1; near.forEach(function (o) { cont[o] = 1; });
+    var who = '<b>' + lead + '</b> leads' + (near.length ? ' ' + near.map(function (o) { return o + ' by ' + n1(top - c.st[o].pf); }).join(', ')
+      : ' and nobody is within reach (next: ' + left[1] + ', ' + n1(top - c.st[left[1]].pf) + ' back)');
+    describe(groups[key]).forEach(function (d) {
+      rows += '<li style="margin:6px 0">' + d + ': the playoff field on record is ' + inSet.join(', ') + '. 6th seed: ' + who + '.</li>';
+    });
+  });
+  return { contenders: cont, html: '<h2 style="font-size:15px">🎟️ The 6th seed, scenario by scenario</h2><ul>' + rows + '</ul>' +
+    '<div class="note">The 6th seed goes to the most points for (season total, after this week’s scores) among the teams not in on record. Margins are as of today.</div>' };
+}
 function scenListFor_(c, remG, kind, o) {
   var E = scenOk_(c, remG, kind), ck = 'L|' + kind + '|' + c.played + '|' + remG.length;
   if (!E) return null;
   if (!SCENC[ck + '|' + o]) {
     var L = rtbScenList(E, o, kind, { maxLines: 700 });
     // the self-check re-tests every line against every finish; for the very long three-weeks-out lists it uses an even spread of finishes
-    L.ok = rtbScenAudit(E, o, kind, L, Math.max(1, Math.ceil(E.total * L.lines.length / 4e6)));
+    var okA = rtbScenAudit(E, o, kind, L, Math.max(1, Math.ceil(E.total * L.lines.length / 4e6)));
+    L = scenTidy_(E, L); L.ok = okA;
     SCENC[ck + '|' + o] = L;
   }
   return { E: E, L: SCENC[ck + '|' + o] };
@@ -6150,7 +6237,7 @@ function scenDivHtml_(c, remG) {
   divs.forEach(function (d) {
     var mem = c.owners.filter(function (o) { return c.div[o] === d; })
       .sort(function (a, b) { return c.st[b].w - c.st[a].w || c.st[b].pf - c.st[a].pf; });
-    var lists = mem.map(function (o) { var L = rtbScenList(E, o, 'div', { maxLines: 300 }); L.ok = rtbScenAudit(E, o, 'div', L); return L; });
+    var lists = mem.map(function (o) { var L = rtbScenList(E, o, 'div', { maxLines: 300 }), okA = rtbScenAudit(E, o, 'div', L); L = scenTidy_(E, L); L.ok = okA; return L; });
     html += '<h2 style="font-size:15px">' + d + ' division title — ' + nW + ' week' + (nW === 1 ? '' : 's') + ' left</h2>';
     var champ = lists.filter(function (L) { return L.nAlways === L.total; })[0];
     if (champ) { html += '<div class="note"><b>' + champ.owner + '</b> has clinched the ' + d + ' division.</div>'; return; }
@@ -6784,20 +6871,26 @@ function renderCurrent() {
         var E = null;
         try { E = scenOk_(c, remG, 'po'); } catch (eE) { E = null; }
         if (!E) { SCEN_OLD_FOR = CUR; try { renderCurrent(); } catch (eR) { } return; }      // could not certify: show the summary cards instead
-        var st = scenStatus_(E, 'po'), cards = '', inL = [], outL = [], byeSt = null, divSt = null;
+        var st = scenStatus_(E, 'po'), cards = '', inL = [], outL = [], byeSt = null, divSt = null, six = null;
+        try { six = scenSix_(c, remG); } catch (eSix) { six = null; }
         if (remG.length <= 12) { try { var Eb = scenOk_(c, remG, 'bye'), Ed = scenOk_(c, remG, 'div'); if (Eb) byeSt = scenStatus_(Eb, 'bye'); if (Ed) divSt = scenStatus_(Ed, 'div'); } catch (eS) { } }
         c.owners.slice().sort(byRec).forEach(function (o) {
           var df = PM.bench - c.st[o].pf;
           if (st[o] === 'in') { inL.push(o); return; }
-          if (st[o] === 'open') { cards += listCard(o, scenSlot_(o, 'po', 'Makes the playoffs with') + '<ul class="pathlines"><li>' + sixLine(o) + '</li></ul>'); return; }
+          if (st[o] === 'open') { cards += listCard(o, scenSlot_(o, 'po', 'Makes the playoffs with') + (six ? '' : '<ul class="pathlines"><li>' + sixLine(o) + '</li></ul>')); return; }
+          if (six) { if (!six.contenders[o]) outL.push(o); return; }        // the 6th-seed section below covers the rest
           if (PM.remain[o] === 0 ? df > 0 : df > 40 * PM.remain[o]) { outL.push(o); return; }
           cards += listCard(o, '<ul class="pathlines"><li>No way in on record from here. The points-for 6th seed is his only road.</li><li>' + sixLine(o) + '</li></ul>');
         });
-        host.innerHTML = (cards || '<div class="note">Everyone is either in or out — see above and below.</div>') +
-          '<div class="note">' + SCEN_FOOT + ' The 6th spot is separate: it goes to the most points for among the teams left out.</div>';
+        var nOpen = c.owners.filter(function (o) { return st[o] === 'open'; });
+        var pic = '<div class="note" style="margin-bottom:8px"><b>Where it stands:</b> ' + inL.length + ' of the 6 spots are clinched' + (inL.length ? ' (' + inL.join(', ') + ')' : '') + '. ' +
+          (nOpen.length ? nOpen.join(', ') + ' are playing for the other ' + (5 - inL.length) + ' spot' + (5 - inL.length === 1 ? '' : 's') + ' that go by record. ' : '') +
+          'The last spot, the 6th seed, goes to the most points for among everyone left out, so it can go to a team that is out of the record race.</div>';
+        host.innerHTML = pic + (cards || '<div class="note">Everyone is either in or out — see above and below.</div>') +
+          '<div class="note">' + SCEN_FOOT + ' The 6th spot is separate: it goes to the most points for among the teams left out.</div>' + (six ? six.html : '');
         if (el('scClin')) el('scClin').innerHTML = clinHtml(inL, byeSt, divSt);
         if (el('scOut')) el('scOut').innerHTML = outL.length ? '<ul>' + outL.map(function (o) {
-          return '<li style="margin:5px 0"><b>' + o + '</b> (' + c.st[o].w + '-' + c.st[o].l + ') — no way in on record, and the points-for seed sits ' + n1(PM.bench - c.st[o].pf) + ' away.</li>';
+          return '<li style="margin:5px 0"><b>' + o + '</b> (' + c.st[o].w + '-' + c.st[o].l + ') — no way in on record' + (six ? ', and too far back on points for in every scenario' : ', and the points-for seed sits ' + n1(PM.bench - c.st[o].pf) + ' away') + '.</li>';
         }).join('') + '</ul>' : NOBURY;
         scenFill_(host, c, remG);
       }, 20);
