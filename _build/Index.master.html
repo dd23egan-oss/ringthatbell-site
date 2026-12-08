@@ -5117,23 +5117,63 @@ function showCurSub() {
 // Second title are shorter doors. Ties count against, so everything runs a shade conservative.
 // Exact clinch answers (tiebreakers included) from the scenario engine, once two weeks or fewer remain.
 // Returns { po, bye, div } maps of owner -> 'in' | 'out' | 'open', or null when it does not apply or cannot be certified.
+// Regular-season games still to play, from the Schedule tab; null when the schedule does not line up with the standings.
+function curRemGames_(c) {
+  if (!CUR || !CUR.schedule || !CUR.schedule.rows || !CUR.games) return null;
+  var gi = ix(CUR.games), last = 0;
+  CUR.games.rows.forEach(function (r) { last = Math.max(last, Number(r[gi.Week]) || 0); });
+  if (c.played !== last) return null;                     // only for the standings as they stand now
+  var sc = ix(CUR.schedule), seen = {}, remG = [], left = {};
+  CUR.schedule.rows.forEach(function (r) {
+    var wk = Number(r[sc.Week]), h = String(r[sc.Home] || ''), a = String(r[sc.Away] || '');
+    var po = sc.Playoff != null && (r[sc.Playoff] === true || String(r[sc.Playoff]).toUpperCase() === 'TRUE');
+    if (!wk || wk <= c.played || po || !c.st[h] || !c.st[a] || seen[wk + h + a]) return;
+    seen[wk + h + a] = 1; remG.push([h, a, wk]);
+  });
+  remG.sort(function (p, q) { return p[2] - q[2]; });
+  remG.forEach(function (g) { left[g[0]] = (left[g[0]] || 0) + 1; left[g[1]] = (left[g[1]] || 0) + 1; });
+  if (!c.owners.every(function (o) { return (left[o] || 0) === Math.max(0, 14 - c.st[o].w - c.st[o].l); })) return null;
+  return remG;
+}
+// League history of one-week scoring gaps between two teams (any two teams, same week): the biggest ever, and how often
+// a gap of at least g has happened. Used to tell a real 6th-seed chance from one that has never happened.
+var GAPS_ = null;
+function scoreGaps_() {
+  if (GAPS_) return GAPS_;
+  var wk = {}, list = [], mx = 0;
+  try {
+    var g = DATA.games, H = ix(g);
+    g.rows.forEach(function (r) {
+      var k = r[H.Year] + '|' + r[H.SerialWeek], v = Number(r[H.PointsFor]);
+      if (!isFinite(v) || v <= 0) return;
+      (wk[k] = wk[k] || []).push(v);
+    });
+  } catch (e) { }
+  if (CUR && CUR.games) {
+    var cg = ix(CUR.games);
+    CUR.games.rows.forEach(function (r) {
+      var k = 'cur|' + r[cg.Week];
+      [Number(r[cg.Score1]), Number(r[cg.Score2])].forEach(function (v) { if (isFinite(v) && v > 0) (wk[k] = wk[k] || []).push(v); });
+    });
+  }
+  Object.keys(wk).forEach(function (k) {
+    var v = wk[k];
+    if (v.length < 8) return;
+    for (var i = 0; i < v.length; i++) for (var j = 0; j < v.length; j++) if (v[i] > v[j]) list.push(v[i] - v[j]);
+    mx = Math.max(mx, Math.max.apply(null, v) - Math.min.apply(null, v));
+  });
+  list.sort(function (a, b) { return a - b; });
+  GAPS_ = { max: mx || 150, n: list.length, atLeast: function (g) {
+    var lo = 0, hi = list.length;
+    while (lo < hi) { var mid = (lo + hi) >> 1; if (list[mid] < g) lo = mid + 1; else hi = mid; }
+    return list.length - lo;
+  } };
+  return GAPS_;
+}
 function curExactClinch_(c) {
   try {
-    if (!CUR || !CUR.schedule || !CUR.schedule.rows || !CUR.games) return null;
-    var gi = ix(CUR.games), last = 0;
-    CUR.games.rows.forEach(function (r) { last = Math.max(last, Number(r[gi.Week]) || 0); });
-    if (c.played !== last) return null;                     // only for the standings as they stand now
-    var sc = ix(CUR.schedule), seen = {}, remG = [], left = {};
-    CUR.schedule.rows.forEach(function (r) {
-      var wk = Number(r[sc.Week]), h = String(r[sc.Home] || ''), a = String(r[sc.Away] || '');
-      var po = sc.Playoff != null && (r[sc.Playoff] === true || String(r[sc.Playoff]).toUpperCase() === 'TRUE');
-      if (!wk || wk <= c.played || po || !c.st[h] || !c.st[a] || seen[wk + h + a]) return;
-      seen[wk + h + a] = 1; remG.push([h, a, wk]);
-    });
-    remG.sort(function (p, q) { return p[2] - q[2]; });
-    if (!remG.length || remG.length > 12) return null;
-    remG.forEach(function (g) { left[g[0]] = (left[g[0]] || 0) + 1; left[g[1]] = (left[g[1]] || 0) + 1; });
-    if (!c.owners.every(function (o) { return (left[o] || 0) === Math.max(0, 14 - c.st[o].w - c.st[o].l); })) return null;
+    var remG = curRemGames_(c);
+    if (!remG || !remG.length || remG.length > 12) return null;
     var out = {}, kinds = ['po', 'bye', 'div'];
     for (var i = 0; i < kinds.length; i++) {
       var E = scenOk_(c, remG, kinds[i]);
@@ -5142,6 +5182,80 @@ function curExactClinch_(c) {
     }
     return out;
   } catch (e) { return null; }
+}
+// Playoff picture: who can still take the bye that does not go to the Premier winner.
+function curByeRaceHtml_(c, PM) {
+  var EX = PM.exact, rem = curRemGames_(c) || [];
+  var premTop = (c.divRanks.Premier || [])[0], premLocked = premTop && PM.divClinched(premTop);
+  var holder = null;
+  c.owners.forEach(function (o) { if ((c.seeds[o] === 1 || c.seeds[o] === 2) && o !== premTop) holder = o; });
+  var maxW = {}; c.owners.forEach(function (o) { maxW[o] = c.st[o].w + PM.remain[o]; });
+  var cand = c.owners.filter(function (o) {
+    if (premLocked && o === premTop) return false;
+    if (EX) return EX.bye[o] !== 'out';
+    return !PM.elim(o).autoDead && holder && maxW[o] >= c.st[holder].w;
+  }).sort(function (a, b) { return c.st[b].w - c.st[a].w || c.st[b].pf - c.st[a].pf; });
+  if (!cand.length) return '';
+  var next = {};
+  rem.forEach(function (g) {
+    (next[g[0]] = next[g[0]] || []).push((rem.some(function (q) { return q[2] !== g[2]; }) ? 'Wk ' + g[2] + ' ' : '') + 'vs ' + g[1]);
+    (next[g[1]] = next[g[1]] || []).push((rem.some(function (q) { return q[2] !== g[2]; }) ? 'Wk ' + g[2] + ' ' : '') + 'vs ' + g[0]);
+  });
+  var h = '<h2 style="font-size:15px">Race for the second bye</h2>' +
+    '<div class="note" style="margin-bottom:6px">' + (premLocked ? '<b>' + premTop + '</b> has the Premier title and its bye locked up. ' : 'One bye goes to the Premier winner' + (premTop ? ' (' + premTop + ' leads that race)' : '') + '. ') +
+    'The other goes to the best record among the other teams that get in on record (the points-for 6 seed can’t get it).</div>' +
+    '<div class="twrap"><table class="fit"><thead><tr><th>Team</th><th class="num">W-L</th><th>Left to play</th><th>Status</th></tr></thead><tbody>';
+  // a team whose every route needs a points-for swing bigger than the league has ever seen is alive only on paper
+  var paper = {};
+  if (EX && rem.length && rem.length <= 12) {
+    var wk2 = {}; rem.forEach(function (g) { wk2[g[2]] = 1; });
+    var reach = scoreGaps_().max * Object.keys(wk2).length;
+    cand.forEach(function (o) {
+      if (EX.bye[o] !== 'open') return;
+      var r = null; try { r = scenListFor_(c, rem, 'bye', o); } catch (eL) { r = null; }
+      if (!r || !r.L.ok || r.L.truncated || !r.L.lines.length) return;
+      var E = r.E, best = Infinity;
+      r.L.lines.forEach(function (ln) {
+        var need = 0;
+        if (ln.cond && ln.cond.pairs) ln.cond.pairs.forEach(function (pp) { need = Math.max(need, E.pfCur[pp[1]] - E.pfCur[pp[0]]); });
+        else if (ln.cond && ln.cond.th) {
+          var gs = ln.cond.th.S.map(function (q) { return E.pfCur[q] - E.pfCur[ln.cond.th.x]; }).sort(function (a, b) { return a - b; });
+          need = Math.max(0, gs[ln.cond.th.k - 1]);
+        }
+        best = Math.min(best, need);
+      });
+      if (best > reach) paper[o] = best;
+    });
+  }
+  cand.forEach(function (o) {
+    var stt = EX && EX.bye[o] === 'in' ? '<span class="chip div">Clinched ✓</span>' : o === holder ? '<b>Holds it now</b>'
+      : paper[o] ? 'Only on paper: every route needs a ' + n1(paper[o]) + '-point swing on points for (league record for one week: ' + n1(scoreGaps_().max) + ')' : 'Alive';
+    h += '<tr' + (o === holder ? ' class="qrow"' : '') + '><td><b>' + o + '</b></td><td class="num">' + c.st[o].w + '-' + c.st[o].l + '</td>' +
+      '<td>' + ((next[o] || []).join(', ') || '—') + '</td><td>' + stt + '</td></tr>';
+  });
+  h += '</tbody></table></div>';
+  // how ties among the contenders break
+  var tb = [], lo = {}, hi = {};
+  cand = cand.filter(function (o) { return !paper[o]; });
+  cand.forEach(function (o) { lo[o] = c.st[o].w; hi[o] = maxW[o]; });
+  for (var i = 0; i < cand.length; i++) for (var j = i + 1; j < cand.length; j++) {
+    var a = cand[i], b = cand[j];
+    if (Math.max(lo[a], lo[b]) > Math.min(hi[a], hi[b])) continue;          // they can't finish tied
+    var r = (c.h2h || {})[a + '|' + b] || [0, 0], stillPlay = rem.some(function (g) { return (g[0] === a && g[1] === b) || (g[0] === b && g[1] === a); });
+    var t;
+    if (stillPlay) t = 'they still play each other; the head-to-head series decides it, and a split goes to points for (' + (c.st[a].pf >= c.st[b].pf ? a + ' leads by ' + n1(c.st[a].pf - c.st[b].pf) : b + ' leads by ' + n1(c.st[b].pf - c.st[a].pf)) + ' today)';
+    else if (r[0] !== r[1]) t = '<b>' + (r[0] > r[1] ? a : b) + '</b> (won the season series ' + Math.max(r[0], r[1]) + '-' + Math.min(r[0], r[1]) + ')';
+    else t = (r[0] ? 'split ' + r[0] + '-' + r[1] + ', so points for: ' : 'didn’t play, so points for: ') + '<b>' + (c.st[a].pf >= c.st[b].pf ? a : b) + '</b> leads by ' + n1(Math.abs(c.st[a].pf - c.st[b].pf)) + ' today';
+    tb.push('<li><b>' + a + '</b> vs <b>' + b + '</b>: ' + t + '</li>');
+  }
+  if (tb.length && tb.length <= 6) {             // spelled out once the race is down to a few teams
+    h += '<div class="note" style="margin-top:6px"><b>If two finish tied:</b><ul style="margin:4px 0 0">' + tb.join('') + '</ul>';
+    if (cand.length >= 3) h += '<div style="margin-top:4px"><b>Three or more tied</b> go straight to points for: ' + cand.slice().sort(function (a, b) { return c.st[b].pf - c.st[a].pf; })
+      .map(function (o) { return o + ' ' + n1(c.st[o].pf); }).join(', ') + ' today.</div>';
+    h += '</div>';
+  }
+  h += '<div class="note"><a href="/current-season/?tab=scenarios&view=bye">Every way each team gets the bye →</a></div>';
+  return h;
 }
 function curPlayoffMath_(c) {
   var owners = c.owners, EX = curExactClinch_(c);
@@ -5213,7 +5327,7 @@ function curPlayoffMath_(c) {
     var rv = rivals(o);
     return rv.length > 0 && rv.every(function (x) { return maxWv[o] < c.st[x].w; });
   }
-  return { magic: magic, magicRaw: magicRaw, elim: elim, remain: remain, bench: bench,
+  return { magic: magic, magicRaw: magicRaw, elim: elim, remain: remain, bench: bench, exact: EX,
     divClinched: divClinched, byeClinched: byeClinched, code: code, relegated: relegated };
 }
 function clinchTags_(PM, o) {
@@ -6147,22 +6261,66 @@ function scenSix_(c, remG) {
     if (cmbs.length === (1 << (rel.length - fixed.length))) return [fixed.length ? fixed.join(' and ') : 'Whatever happens'];
     return cmbs.map(function (q) { return rel.map(function (g, j) { return res(g, (q >> j) & 1); }).join(' and '); });
   }
-  var rows = '', cont = {}, nRem = {};
-  remG.forEach(function (g) { nRem[g[0]] = (nRem[g[0]] || 0) + 1; nRem[g[1]] = (nRem[g[1]] || 0) + 1; });
+  var rows = '', cont = {}, nRem = {}, GP = scoreGaps_(), wks = {}, safe = {}, inAll = {}, story = {};
+  remG.forEach(function (g) { nRem[g[0]] = (nRem[g[0]] || 0) + 1; nRem[g[1]] = (nRem[g[1]] || 0) + 1; wks[g[2]] = 1; });
+  var nWk = Math.max(1, Object.keys(wks).length);
+  // a chase is realistic only if the gap is no bigger than the biggest one-week gap in league history, per week left
+  var reach = GP.max * nWk;
+  function odds(g) {
+    if (nWk > 1) return '';
+    var k = GP.atLeast(g);
+    return k ? ' (a one-week gap that big has happened ' + k + ' time' + (k === 1 ? '' : 's') + ' in league history)' : ' (never happened in league history)';
+  }
+  c.owners.forEach(function (o) { inAll[o] = true; });
   order.forEach(function (key) {
     var inSet = key ? key.split(',') : [], left = c.owners.filter(function (o) { return inSet.indexOf(o) === -1; })
       .sort(function (a, b) { return c.st[b].pf - c.st[a].pf; });
+    left.forEach(function (o) { inAll[o] = false; });
     if (!left.length) return;
-    var lead = left[0], top = c.st[lead].pf, near = left.slice(1).filter(function (o) { return top - c.st[o].pf <= 40 * Math.max(1, nRem[o] || 0); });
+    var lead = left[0], top = c.st[lead].pf, near = left.slice(1).filter(function (o) { return top - c.st[o].pf <= reach; });
     cont[lead] = 1; near.forEach(function (o) { cont[o] = 1; });
-    var who = '<b>' + lead + '</b> leads' + (near.length ? ' ' + near.map(function (o) { return o + ' by ' + n1(top - c.st[o].pf); }).join(', ')
-      : ' and nobody is within reach (next: ' + left[1] + ', ' + n1(top - c.st[left[1]].pf) + ' back)');
+    var gap1 = left[1] ? top - c.st[left[1]].pf : 0, who;
+    if (!near.length) {
+      safe[key] = lead;
+      who = '<b>' + lead + '</b>' + (left[1] ? ', realistically locked: ' + left[1] + ' would need to outscore him by ' + n1(gap1) + (nWk === 1 ? ' this week' : '') +
+        ', and the most one team has ever outscored another in a week is ' + n1(GP.max) : '');
+    } else {
+      who = '<b>' + lead + '</b> leads ' + near.map(function (o, k) { var g = top - c.st[o].pf; return o + ' by ' + n1(g) + (k === 0 && g >= 60 ? odds(g) : ''); }).join(', ');
+    }
     describe(groups[key]).forEach(function (d) {
       rows += '<li style="margin:6px 0">' + d + ': the playoff field on record is ' + inSet.join(', ') + '. 6th seed: ' + who + '.</li>';
+      left.forEach(function (o) {           // what this scenario means for each team left out
+        (story[o] = story[o] || []).push({ when: d, lead: lead === o, safe: !near.length && lead === o, gap: top - c.st[o].pf, leader: lead, chase: left[1], gap1: gap1, alive: lead === o || near.indexOf(o) > -1 });
+      });
     });
   });
-  return { contenders: cont, html: '<h2 style="font-size:15px">🎟️ The 6th seed, scenario by scenario</h2><ul>' + rows + '</ul>' +
-    '<div class="note">The 6th seed goes to the most points for (season total, after this week’s scores) among the teams not in on record. Margins are as of today.</div>' };
+  var realIn = {}, realOut = {};
+  c.owners.forEach(function (o) {
+    var st = story[o] || [];
+    if (!inAll[o] && st.every(function (x) { return x.safe; })) realIn[o] = true;
+    if (st.length && !st.some(function (x) { return x.alive; }) && order.every(function (k) { return k.split(',').indexOf(o) === -1; })) realOut[o] = true;
+  });
+  // one line per team for its card: what happens if he misses on record
+  function fallback(o, aliveOnly) {
+    var st = (story[o] || []).filter(function (x) { return !aliveOnly || x.alive; });
+    if (!st.length) return '';
+    var neverIn = order.every(function (k) { return k.split(',').indexOf(o) === -1; });
+    return st.map(function (x) {
+      var w = st.length > 1 || order.length > 1 ? 'If ' + x.when.replace(/<[^>]+>/g, '') + ', he' : 'He';
+      if (neverIn) {                    // already out of the record race: just say where he stands for the 6th seed
+        if (x.safe) return w + ' gets the 6th seed.';
+        if (x.lead) return w + ' leads the 6th-seed race by ' + n1(x.gap1) + ' over ' + x.chase + '.';
+        return w + ' is ' + n1(x.gap) + ' behind ' + x.leader + ' for the 6th seed' + (x.alive ? '.' : ', more than has ever been made up.');
+      }
+      if (x.safe) return w + ' misses on record but gets the 6th seed: ' + x.chase + ' would need to outscore him by ' + n1(x.gap1) + ', more than any team has ever outscored another in one week (' + n1(GP.max) + ').';
+      if (x.lead) return w + ' misses on record and leads the 6th-seed race by ' + n1(x.gap1) + ' over ' + x.chase + '.';
+      if (x.alive) return w + ' misses on record and is ' + n1(x.gap) + ' behind ' + x.leader + ' for the 6th seed.';
+      return w + ' misses on record and is out: ' + n1(x.gap) + ' behind ' + x.leader + ' for the 6th seed, more than has ever been made up in ' + (nWk === 1 ? 'one week' : nWk + ' weeks') + '.';
+    }).join(' ');
+  }
+  return { contenders: cont, realIn: realIn, realOut: realOut, fallback: fallback, maxGap: GP.max, html: '<h2 style="font-size:15px">🎟️ The 6th seed, scenario by scenario</h2><ul>' + rows + '</ul>' +
+    '<div class="note">The 6th seed goes to the most points for (season total, after this week’s scores) among the teams not in on record. Margins are as of today. ' +
+    '“Realistically locked” means the chaser would need a bigger one-week scoring gap than the league has ever seen (' + n1(GP.max) + ' points' + (nWk > 1 ? ' per week' : '') + ').</div>' };
 }
 function scenListFor_(c, remG, kind, o) {
   var E = scenOk_(c, remG, kind), ck = 'L|' + kind + '|' + c.played + '|' + remG.length;
@@ -6380,7 +6538,6 @@ function renderCurrent() {
   var prev = c.played > 1 ? curCompute(c.played - 1) : null;
   var html = '';
   var PM = curPlayoffMath_(c);
-  var showMagic = c.played >= 8;
 
   // division standings
   ['Premier', 'Second', 'Third'].concat(Object.keys(c.divRanks).filter(function (d) {
@@ -6493,88 +6650,27 @@ function renderCurrent() {
       });
       html += '</tbody></table></div>';
     }
-    // magic numbers: one table per prize, only owners who actually have one
-    if (showMagic) {
-      var mxw = {};
-      c.owners.forEach(function (o) { mxw[o] = c.st[o].w + PM.remain[o]; });
-      var seed1 = [], byeL = [], divRows = [], berth = [];
-      c.owners.forEach(function (o) {
-        var others = c.owners.filter(function (x) { return x !== o; });
-        var allMax = others.map(function (x) { return mxw[x]; }).sort(function (a, b) { return b - a; });
-        // 1st seed: strictly more wins than anyone else can reach
-        var m1 = allMax[0] + 1 - c.st[o].w;
-        if (m1 <= PM.remain[o]) seed1.push({ o: o, m: Math.max(0, m1) });
-        // first-round bye: out-win every non-Premier team and all but the top Premier team
-        // (if that one finishes ahead, it wins Premier and takes the auto bye; you're best remaining)
-        var premMax = others.filter(function (x) { return c.div[x] === 'Premier'; })
-          .map(function (x) { return mxw[x]; }).sort(function (a, b) { return b - a; });
-        var nonPMax = others.filter(function (x) { return c.div[x] !== 'Premier'; })
-          .map(function (x) { return mxw[x]; });
-        var bar = Math.max(nonPMax.length ? Math.max.apply(null, nonPMax) : -1,
-                           premMax.length > 1 ? premMax[1] : -1);
-        var mb = bar + 1 - c.st[o].w;
-        if (mb <= PM.remain[o]) byeL.push({ o: o, m: Math.max(0, mb) });
-        // playoff berth (shorter of division / wild-card paths)
-        var m5 = PM.magic(o);
-        if (m5 != null) berth.push({ o: o, m: m5 });
-      });
-      // division titles: every division gets a row — owners who can clinch, or the current
-      // leader with "—" when no clinch is on the table yet
-      ['Premier', 'Second', 'Third'].forEach(function (d) {
-        var members = (c.divRanks[d] || []);
-        if (!members.length) return;
-        var got = false;
-        members.forEach(function (o) {
-          var rv = members.filter(function (x) { return x !== o; });
-          if (!rv.length) return;
-          var md = Math.max.apply(null, rv.map(function (x) { return mxw[x]; })) + 1 - c.st[o].w;
-          if (md <= PM.remain[o]) { divRows.push({ o: o, m: Math.max(0, md), d: d }); got = true; }
-        });
-        if (!got) divRows.push({ o: members[0], m: null, d: d });
-      });
-      function mSort(a, b) {
-        return (a.m == null ? 98 : a.m) - (b.m == null ? 98 : b.m) ||
-          c.st[b.o].w - c.st[a.o].w || c.st[b.o].pf - c.st[a.o].pf;
-      }
-      function mCell(m) {
-        return m === 0 ? '<span class="chip div">Clinched ✓</span>' : m == null ? '—' : '<b>' + m + '</b>';
-      }
-      function mTable(title, list, withDiv) {
-        if (!list.length) return '';
-        var h3 = '<h2 style="font-size:15px">' + title + '</h2><div class="twrap"><table class="fit"><thead><tr>' +
-          (withDiv ? '<th>Division</th>' : '') + '<th>Team</th><th class="num">W-L</th><th class="num">Games left</th><th class="num">Magic #</th></tr></thead><tbody>';
-        list.sort(withDiv ? function (a, b) {
-          var ord = { Premier: 0, Second: 1, Third: 2 };
-          return (ord[a.d] || 0) - (ord[b.d] || 0) || mSort(a, b);
-        } : mSort).forEach(function (x) {
-          h3 += '<tr' + (x.m === 0 ? ' class="qrow"' : '') + '>' +
-            (withDiv ? '<td><b>' + x.d + '</b></td>' : '') +
-            '<td><b>' + x.o + '</b></td><td class="num">' + c.st[x.o].w + '-' + c.st[x.o].l + '</td>' +
-            '<td class="num">' + PM.remain[x.o] + '</td><td class="num">' + mCell(x.m) + '</td></tr>';
-        });
-        return h3 + '</tbody></table></div>';
-      }
-      var mHtml = mTable('Magic number — 1 seed', seed1) +
-        mTable('Magic number — first-round bye (record route)', byeL) +
-        mTable('Magic number — division title', divRows, true) +
-        mTable('Magic number — making the playoffs', berth);
-      if (mHtml) {
-        html += mHtml + '<div class="note">Each magic # is the owner’s wins that lock the prize no matter what anyone else does; only owners who can clinch are listed, and ties count against (a shade conservative). ' +
-          '1 seed = finishing with strictly the league’s best record. The bye table is the record route to a top-2 seed — it holds up even if the Premier winner takes the other bye. ' +
-          'Making the playoffs uses the shorter of the division and wild-card paths. In the division table, a “—” shows the current leader of a race nobody can clinch yet.</div>';
-      }
-    }
+    // race for the bye that does not go to the Premier winner
+    try { html += curByeRaceHtml_(c, PM); } catch (eBR) { }
     // clinches & eliminations (mathematical, shown once the season is deep enough)
+    var sixP = null;
+    try { var remP = curRemGames_(c); if (remP && remP.length && remP.length <= 12) sixP = scenSix_(c, remP); } catch (eSP) { sixP = null; }
     if (c.played >= 6) {
       var elLines = [];
       c.owners.forEach(function (o) {
         var st4 = PM.elim(o);
         if (!st4.divTitleDead && !st4.autoDead) return;
         var deficit = PM.bench - c.st[o].pf;
-        var beyond = st4.autoDead && (PM.remain[o] === 0 ? deficit > 0 : deficit > 40 * PM.remain[o]);
+        var beyond = st4.autoDead && (sixP ? !!sixP.realOut[o] : PM.remain[o] === 0 ? deficit > 0 : deficit > 40 * PM.remain[o]);
+        if (beyond && sixP) {
+          elLines.push('<li>\ud83e\udea6 <b>' + o + '</b> is out of it, within reason \u2014 no auto-bid path left, and too far back on points for in every scenario for the 6th seed.</li>');
+          return;
+        }
         if (beyond) {
           elLines.push('<li>\ud83e\udea6 <b>' + o + '</b> is out of it, within reason \u2014 no auto-bid path left, and the points-for seed is ' +
             n1(deficit) + ' back with ' + PM.remain[o] + ' week' + (PM.remain[o] === 1 ? '' : 's') + ' to play.</li>');
+        } else if (st4.autoDead && sixP) {
+          elLines.push('<li>\ud83d\udeab <b>' + o + '</b> can\u2019t reach an auto bid any more \u2014 only the points-for 6 seed is left. ' + sixP.fallback(o, true) + '</li>');
         } else if (st4.autoDead) {
           elLines.push('<li>\ud83d\udeab <b>' + o + '</b> can\u2019t reach an auto bid any more (division or wild card) \u2014 only the points-for 6 seed is left' +
             (deficit > 0 ? ' (' + n1(deficit) + ' PF back)' : '') + '.</li>');
@@ -6584,7 +6680,7 @@ function renderCurrent() {
       });
       if (elLines.length) {
         html += '<h2 style="font-size:15px">Eliminations</h2><ul>' + elLines.join('') + '</ul>' +
-          '<div class="note">Eliminations are mathematical, with ties counted against (a shade conservative). Nobody is ever fully dead \u2014 the 6 seed goes to points for \u2014 but \u201cout of it, within reason\u201d means trailing that race by more than 40 points per remaining week.</div>';
+          '<div class="note">Eliminations are mathematical, with ties counted against (a shade conservative). Nobody is ever fully dead \u2014 the 6 seed goes to points for \u2014 but \u201cout of it, within reason\u201d means ' + (sixP ? 'further back in every scenario than any team has ever made up (the biggest one-week gap between two teams in league history is ' + n1(sixP.maxGap) + ')' : 'trailing that race by more than 40 points per remaining week') + '.</div>';
       }
     }
     html += '<div class="note" style="margin-top:12px">* 6th playoff seed goes to the remaining team with the most points for. ' + c.notes.join(' ') + '</div>';
@@ -6877,20 +6973,28 @@ function renderCurrent() {
         c.owners.slice().sort(byRec).forEach(function (o) {
           var df = PM.bench - c.st[o].pf;
           if (st[o] === 'in') { inL.push(o); return; }
-          if (st[o] === 'open') { cards += listCard(o, scenSlot_(o, 'po', 'Makes the playoffs with') + (six ? '' : '<ul class="pathlines"><li>' + sixLine(o) + '</li></ul>')); return; }
-          if (six) { if (!six.contenders[o]) outL.push(o); return; }        // the 6th-seed section below covers the rest
+          if (st[o] === 'open') {
+            var fb = six ? six.fallback(o) : '';
+            cards += listCard(o, (six && six.realIn[o] ? '<div class="scmust"><b>Effectively in.</b> ' + fb + '</div>' : '') +
+              scenSlot_(o, 'po', 'Makes the playoffs with') +
+              '<ul class="pathlines"><li>' + (six ? (six.realIn[o] ? '' : fb) : sixLine(o)) + '</li></ul>');
+            return;
+          }
+          if (six) { if (six.realOut[o]) outL.push(o); return; }        // the 6th-seed section below covers the rest
           if (PM.remain[o] === 0 ? df > 0 : df > 40 * PM.remain[o]) { outL.push(o); return; }
           cards += listCard(o, '<ul class="pathlines"><li>No way in on record from here. The points-for 6th seed is his only road.</li><li>' + sixLine(o) + '</li></ul>');
         });
         var nOpen = c.owners.filter(function (o) { return st[o] === 'open'; });
+        var rIn = six ? nOpen.filter(function (o) { return six.realIn[o]; }) : [];
         var pic = '<div class="note" style="margin-bottom:8px"><b>Where it stands:</b> ' + inL.length + ' of the 6 spots are clinched' + (inL.length ? ' (' + inL.join(', ') + ')' : '') + '. ' +
           (nOpen.length ? nOpen.join(', ') + ' are playing for the other ' + (5 - inL.length) + ' spot' + (5 - inL.length === 1 ? '' : 's') + ' that go by record. ' : '') +
-          'The last spot, the 6th seed, goes to the most points for among everyone left out, so it can go to a team that is out of the record race.</div>';
+          'The last spot, the 6th seed, goes to the most points for among everyone left out, so it can go to a team that is out of the record race.' +
+          (rIn.length ? ' <b>' + rIn.join(' and ') + (rIn.length === 1 ? ' is' : ' are') + ' effectively in</b>: missing would take a bigger one-week scoring gap than the league has ever seen.' : '') + '</div>';
         host.innerHTML = pic + (cards || '<div class="note">Everyone is either in or out — see above and below.</div>') +
           '<div class="note">' + SCEN_FOOT + ' The 6th spot is separate: it goes to the most points for among the teams left out.</div>' + (six ? six.html : '');
         if (el('scClin')) el('scClin').innerHTML = clinHtml(inL, byeSt, divSt);
         if (el('scOut')) el('scOut').innerHTML = outL.length ? '<ul>' + outL.map(function (o) {
-          return '<li style="margin:5px 0"><b>' + o + '</b> (' + c.st[o].w + '-' + c.st[o].l + ') — no way in on record' + (six ? ', and too far back on points for in every scenario' : ', and the points-for seed sits ' + n1(PM.bench - c.st[o].pf) + ' away') + '.</li>';
+          return '<li style="margin:5px 0"><b>' + o + '</b> (' + c.st[o].w + '-' + c.st[o].l + ') — no way in on record' + (six ? ', and further back on points for in every scenario than anyone has ever made up' : ', and the points-for seed sits ' + n1(PM.bench - c.st[o].pf) + ' away') + '.</li>';
         }).join('') + '</ul>' : NOBURY;
         scenFill_(host, c, remG);
       }, 20);
