@@ -253,6 +253,8 @@
   .pathlines { margin: 0; padding-left: 18px; } .pathlines > li { margin: 5px 0; line-height: 1.45; }
   .pathcard.byecard { border-left-color: #1d5fa8; }
   .pathlines > li.scli { list-style: none; margin-left: -18px; }
+  table.dvros td .pmeta { font-size: 11.5px; color: var(--muted); }
+  @media (max-width: 560px) { table.dvros th:nth-child(8), table.dvros td:nth-child(8), table.dvros th:nth-child(7), table.dvros td:nth-child(7) { display: none; } }
   .scmust { padding: 7px 10px; margin: 5px 0 7px; background: var(--bg); border-radius: 8px; line-height: 1.5; font-size: 13.5px; }
   .sclist { list-style: none; margin: 4px 0 0; padding: 0; }
   .sclist li { padding: 7px 0; border-top: 1px solid var(--line); line-height: 1.5; font-size: 13.5px; }
@@ -8638,7 +8640,8 @@ function devyIdx_() {
     year: find(/^year\s*drafted/i), pick: find(/draft\s*pos/i),
     cost: find(/cost/i), player: find(/^player/i), school: find(/^school/i),
     pos: find(/^pos\.?$/i), status: find(/^status/i), cls: find(/draft\s*class/i),
-    rd: find(/rd\s*drafted/i), notes: find(/notes/i), yr: find(/college\s*year/i)
+    rd: find(/rd\s*drafted/i), notes: find(/notes/i), yr: find(/college\s*year/i),
+    ktc: find(/^ktc\s*rank/i), ktcPos: find(/^ktc\s*pos/i), ktcUrl: find(/^ktc\s*(link|url)/i), ktcAt: find(/^ktc\s*updated/i)
   };
   return DVI;
 }
@@ -8768,28 +8771,43 @@ function renderDevy() {
       card('Devy players held', held.length, 'league-wide') +
       card('Owners holding', Object.keys(byOwner).length, 'of ' + DATA.ownerNames.length) +
       card('Declared for the NFL draft', held.filter(function (r) { return String(r[i.status]).toLowerCase() === 'declared'; }).length, 'draft eligible now');
-    var owners2 = Object.keys(byOwner).sort();
-    if (fo !== 'All owners') owners2 = owners2.filter(function (o) { return o === fo; });
-    var html = '<div class="squadgrid">';
-    owners2.forEach(function (o) {
-      var list = byOwner[o].slice().sort(function (a, b) { return Number(a[i.cls] || 99) - Number(b[i.cls] || 99); });
-      html += '<div class="card squad"><div class="shead"><div class="sname">' +
-        '<div class="savatar" style="background:' + ownerColor(o) + '">' + ownerInitials(o) + '</div>' +
-        '<h3>' + o + '</h3></div><span class="scount">' + list.length + '</span></div>' +
-        '<table><thead><tr><th>Player</th><th>Pos</th><th class="num">Draft class</th><th class="num">Cost</th><th>Status</th></tr></thead><tbody>';
-      list.forEach(function (r) {
-        var orig = String(r[i.orig]).trim();
-        var cy = i.yr > -1 ? String(r[i.yr] == null ? '' : r[i.yr]).trim() : '';
-        var sub = r[i.school] + (cy ? ' \u00b7 ' + cy : '') + (orig && orig !== o ? ' \u00b7 via ' + orig : '');
-        html += '<tr><td class="pname"><b>' + r[i.player] + '</b><div class="pmeta">' + sub + '</div></td>' +
-          '<td>' + r[i.pos] + '</td><td class="num">' + (r[i.cls] == null ? '' : r[i.cls]) + '</td>' +
-          '<td class="num">' + (typeof r[i.cost] === 'number' ? '$' + Math.round(r[i.cost]) : (r[i.cost] || '')) + '</td>' +
-          '<td>' + dvStatus(r[i.status]) + '</td></tr>';
-      });
-      html += '</tbody></table></div>';
+    // every active devy ranked by KeepTradeCut; league rank and league position rank count only players our owners hold
+    var allHeld = rows.filter(function (r) { return dvHeld(r[i.status]); });
+    function kt(r) { var v = i.ktc > -1 ? Number(r[i.ktc]) : NaN; return isFinite(v) && v > 0 ? v : null; }
+    var ord = allHeld.slice().sort(function (a, b) {
+      var x = kt(a), y = kt(b);
+      return (x == null ? 1e9 : x) - (y == null ? 1e9 : y) || Number(a[i.cls] || 9999) - Number(b[i.cls] || 9999) || String(a[i.player]).localeCompare(String(b[i.player]));
     });
-    el('dvRosterCards').innerHTML = html + '</div>';
-    el('dvRosterNote').textContent = 'Players still in college or declared for the NFL draft, grouped by the owner who holds their rights.';
+    var lgRank = {}, lgPos = {}, posN = {}, nRanked = 0;
+    ord.forEach(function (r) {
+      if (kt(r) == null) return;
+      var ps = String(r[i.pos] == null ? '' : r[i.pos]).trim().toUpperCase();
+      posN[ps] = (posN[ps] || 0) + 1; nRanked++;
+      lgRank[r[i.player]] = nRanked; lgPos[r[i.player]] = ps + posN[ps];
+    });
+    var show = ord.filter(function (r) { return held.indexOf(r) > -1 && (fo === 'All owners' || String(r[i.cur]).trim() === fo); });
+    var hasKtc = nRanked > 0, stamp = '';
+    if (i.ktcAt > -1) allHeld.forEach(function (r) { var d = r[i.ktcAt]; if (d && !stamp) stamp = /^\d{4}-\d\d-\d\d/.test(String(d)) ? String(d).slice(0, 10) : String(d); });
+    el('dvRosterCards').innerHTML = '<div class="twrap"><table id="dvRosTable" class="fit dvros"></table></div>';
+    sortableTable('dvRosTable',
+      ['#', 'Player', 'Pos', 'KTC', 'KTC pos', 'Owner', 'Draft class', 'Cost'],
+      show.map(function (r) {
+        var o = String(r[i.cur]).trim(), orig = String(r[i.orig]).trim(), k = kt(r);
+        var cy = i.yr > -1 ? String(r[i.yr] == null ? '' : r[i.yr]).trim() : '';
+        var url = i.ktcUrl > -1 ? String(r[i.ktcUrl] || '').trim() : '';
+        var nm = '<b>' + r[i.player] + '</b>' + (String(r[i.status]).toLowerCase() === 'declared' ? ' <span class="chip seed">Declared</span>' : '') +
+          '<div class="pmeta">' + r[i.school] + (cy ? ' · ' + cy : '') + (orig && orig !== o ? ' · via ' + orig : '') + '</div>';
+        return [k == null ? '—' : lgRank[r[i.player]], nm, k == null ? r[i.pos] : lgPos[r[i.player]],
+          k == null ? '—' : (/^https:\/\/keeptradecut\.com\//.test(url) ? '<a href="' + url + '" target="_blank" rel="noopener">' + k + '</a>' : k),
+          k == null || i.ktcPos < 0 ? '—' : r[i.ktcPos],
+          ownerTag(o, true), r[i.cls] == null ? '' : r[i.cls],
+          typeof r[i.cost] === 'number' ? '$' + Math.round(r[i.cost]) : (r[i.cost] || '')];
+      }), [0, 3, 6, 7], [], 0, -1);
+    el('dvRosterNote').innerHTML = hasKtc
+      ? '<b>#</b> and <b>Pos</b> rank only the devy players our league holds (RB1 = the best running back any of us owns). ' +
+        '<b>KTC</b> and <b>KTC pos</b> are where he sits among all college players on <a href="https://keeptradecut.com/devy-rankings" target="_blank" rel="noopener">KeepTradeCut’s devy rankings</a>' +
+        (stamp ? ', as of ' + stamp : '') + '. A dash means he is not ranked there. Tap a KTC rank to open his page.'
+      : 'Players still in college or declared for the NFL draft. KeepTradeCut ranks appear here after the weekly scan has run once.';
   } else if (dvSub === 'history') {
     var fy = el('selDvYear').value, fo2 = el('selDvOwner').value,
         fp = el('selDvPos').value, fs = el('selDvStatus').value;
