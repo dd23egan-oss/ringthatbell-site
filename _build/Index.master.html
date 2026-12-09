@@ -8796,7 +8796,7 @@ function renderDevy() {
     var hasKtc = nRanked > 0, stamp = '';
     if (i.ktcAt > -1) allHeld.forEach(function (r) { var d = r[i.ktcAt]; if (d && !stamp) stamp = /^\d{4}-\d\d-\d\d/.test(String(d)) ? String(d).slice(0, 10) : String(d); });
     var oneOwner = fo !== 'All owners';
-    var heads = ['#', 'Player', 'RTB rank', 'Devy ranking'].concat(oneOwner ? [] : ['Owner']).concat(['Draft class', 'Cost']);
+    var heads = ['#', 'Player'].concat(oneOwner ? [] : ['Owner']).concat(['RTB rank', 'Devy ranking', 'Draft class', 'Cost']);
     // filtered to one owner, the table sits in his card
     el('dvRosterCards').innerHTML = oneOwner
       ? '<div class="squadgrid"><div class="card squad" style="max-width:720px"><div class="shead"><div class="sname">' +
@@ -8811,10 +8811,11 @@ function renderDevy() {
         var nm = '<b>' + r[i.player] + '</b>' + (String(r[i.status]).toLowerCase() === 'declared' ? ' <span class="chip seed">Declared</span>' : '') +
           '<div class="pmeta">' + r[i.school] + (cy ? ' · ' + cy : '') + (orig && orig !== o ? ' · via ' + orig : '') + '</div>';
         var dr = k == null || i.ktcPos < 0 ? '' : String(r[i.ktcPos] || '');
-        return [k == null ? '—' : lgRank[r[i.player]], nm, k == null ? r[i.pos] : lgPos[r[i.player]],
-          !dr ? '—' : (/^https:\/\/keeptradecut\.com\//.test(url) ? '<a href="' + url + '" target="_blank" rel="noopener">' + dr + '</a>' : dr)]
-          .concat(oneOwner ? [] : [ownerTag(o, true)])
-          .concat([r[i.cls] == null ? '' : r[i.cls], typeof r[i.cost] === 'number' ? '$' + Math.round(r[i.cost]) : (r[i.cost] || '')]);
+        return [k == null ? '—' : lgRank[r[i.player]], nm]
+          .concat(oneOwner ? [] : [o])
+          .concat([k == null ? r[i.pos] : lgPos[r[i.player]],
+            !dr ? '—' : (/^https:\/\/keeptradecut\.com\//.test(url) ? '<a href="' + url + '" target="_blank" rel="noopener">' + dr + '</a>' : dr),
+            r[i.cls] == null ? '' : r[i.cls], typeof r[i.cost] === 'number' ? '$' + Math.round(r[i.cost]) : (r[i.cost] || '')]);
       }), oneOwner ? [0, 4, 5] : [0, 5, 6], [], 0, -1);
     el('dvRosterNote').innerHTML = hasKtc
       ? '<b>#</b> and <b>RTB rank</b> count only the devy players our league holds (RB1 = the best running back any of us owns). ' +
