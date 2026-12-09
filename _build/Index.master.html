@@ -8799,9 +8799,9 @@ function renderDevy() {
     var heads = ['#', 'Player'].concat(oneOwner ? [] : ['Owner']).concat(['RTB rank', 'Devy ranking', 'Draft class', 'Cost']);
     // filtered to one owner, the table sits in his card
     el('dvRosterCards').innerHTML = oneOwner
-      ? '<div class="squadgrid"><div class="card squad" style="max-width:720px"><div class="shead"><div class="sname">' +
+      ? '<div><div class="card squad" style="max-width:760px;overflow-x:auto"><div class="shead"><div class="sname">' +
         '<div class="savatar" style="background:' + ownerColor(fo) + '">' + ownerInitials(fo) + '</div><h3>' + fo + '</h3></div>' +
-        '<span class="scount">' + show.length + '</span></div><table id="dvRosTable" class="dvros one"></table></div></div>'
+        '<span class="scount">' + show.length + '</span></div><table id="dvRosTable" class="dvros one" style="width:100%"></table></div></div>'
       : '<div class="twrap"><table id="dvRosTable" class="fit dvros"></table></div>';
     sortableTable('dvRosTable', heads,
       show.map(function (r) {

@@ -1270,7 +1270,7 @@ try { var _cc = localStorage.getItem('rtb_cfg_v1'); if (_cc) CONFIG = JSON.parse
 // ---------- static-site adapter ----------
 // The pages are served from GitHub Pages; the data still comes live from the
 // Google Sheet through the league's Apps Script JSON API.
-var RTB_BUILD = '1209.1050';
+var RTB_BUILD = '1209.1052';
 window.RTB_BUILD = RTB_BUILD;
 var API_URL = 'https://script.google.com/macros/s/AKfycbzkXxO6P94GnRy9l3Uu9982gwv2D_BP1JF31diQ2KLCoAc-cr7jSWFenzf7KrXeHgevBQ/exec';
 var google = { script: {} };
@@ -8904,9 +8904,9 @@ function renderDevy() {
     var heads = ['#', 'Player'].concat(oneOwner ? [] : ['Owner']).concat(['RTB rank', 'Devy ranking', 'Draft class', 'Cost']);
     // filtered to one owner, the table sits in his card
     el('dvRosterCards').innerHTML = oneOwner
-      ? '<div class="squadgrid"><div class="card squad" style="max-width:720px"><div class="shead"><div class="sname">' +
+      ? '<div><div class="card squad" style="max-width:760px;overflow-x:auto"><div class="shead"><div class="sname">' +
         '<div class="savatar" style="background:' + ownerColor(fo) + '">' + ownerInitials(fo) + '</div><h3>' + fo + '</h3></div>' +
-        '<span class="scount">' + show.length + '</span></div><table id="dvRosTable" class="dvros one"></table></div></div>'
+        '<span class="scount">' + show.length + '</span></div><table id="dvRosTable" class="dvros one" style="width:100%"></table></div></div>'
       : '<div class="twrap"><table id="dvRosTable" class="fit dvros"></table></div>';
     sortableTable('dvRosTable', heads,
       show.map(function (r) {
