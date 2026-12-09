@@ -8638,7 +8638,7 @@ function devyIdx_() {
     year: find(/^year\s*drafted/i), pick: find(/draft\s*pos/i),
     cost: find(/cost/i), player: find(/^player/i), school: find(/^school/i),
     pos: find(/^pos\.?$/i), status: find(/^status/i), cls: find(/draft\s*class/i),
-    rd: find(/rd\s*drafted/i), notes: find(/notes/i)
+    rd: find(/rd\s*drafted/i), notes: find(/notes/i), yr: find(/college\s*year/i)
   };
   return DVI;
 }
@@ -8776,10 +8776,11 @@ function renderDevy() {
       html += '<div class="card squad"><div class="shead"><div class="sname">' +
         '<div class="savatar" style="background:' + ownerColor(o) + '">' + ownerInitials(o) + '</div>' +
         '<h3>' + o + '</h3></div><span class="scount">' + list.length + '</span></div>' +
-        '<table><thead><tr><th>Player</th><th>Pos</th><th class="num">Class</th><th class="num">Cost</th><th>Status</th></tr></thead><tbody>';
+        '<table><thead><tr><th>Player</th><th>Pos</th><th class="num">Draft class</th><th class="num">Cost</th><th>Status</th></tr></thead><tbody>';
       list.forEach(function (r) {
         var orig = String(r[i.orig]).trim();
-        var sub = r[i.school] + (orig && orig !== o ? ' \u00b7 via ' + orig : '');
+        var cy = i.yr > -1 ? String(r[i.yr] == null ? '' : r[i.yr]).trim() : '';
+        var sub = r[i.school] + (cy ? ' \u00b7 ' + cy : '') + (orig && orig !== o ? ' \u00b7 via ' + orig : '');
         html += '<tr><td class="pname"><b>' + r[i.player] + '</b><div class="pmeta">' + sub + '</div></td>' +
           '<td>' + r[i.pos] + '</td><td class="num">' + (r[i.cls] == null ? '' : r[i.cls]) + '</td>' +
           '<td class="num">' + (typeof r[i.cost] === 'number' ? '$' + Math.round(r[i.cost]) : (r[i.cost] || '')) + '</td>' +
