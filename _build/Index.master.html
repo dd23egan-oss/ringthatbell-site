@@ -254,7 +254,7 @@
   .pathcard.byecard { border-left-color: #1d5fa8; }
   .pathlines > li.scli { list-style: none; margin-left: -18px; }
   table.dvros td .pmeta { font-size: 11.5px; color: var(--muted); }
-  @media (max-width: 560px) { table.dvros:not(.one) th:nth-child(8), table.dvros:not(.one) td:nth-child(8), table.dvros:not(.one) th:nth-child(7), table.dvros:not(.one) td:nth-child(7) { display: none; } }
+  @media (max-width: 560px) { table.dvros:not(.one) th:nth-child(7), table.dvros:not(.one) td:nth-child(7) { display: none; } table.dvros th, table.dvros td { padding-left: 5px; padding-right: 5px; } }
   .scmust { padding: 7px 10px; margin: 5px 0 7px; background: var(--bg); border-radius: 8px; line-height: 1.5; font-size: 13.5px; }
   .sclist { list-style: none; margin: 4px 0 0; padding: 0; }
   .sclist li { padding: 7px 0; border-top: 1px solid var(--line); line-height: 1.5; font-size: 13.5px; }
@@ -8796,7 +8796,7 @@ function renderDevy() {
     var hasKtc = nRanked > 0, stamp = '';
     if (i.ktcAt > -1) allHeld.forEach(function (r) { var d = r[i.ktcAt]; if (d && !stamp) stamp = /^\d{4}-\d\d-\d\d/.test(String(d)) ? String(d).slice(0, 10) : String(d); });
     var oneOwner = fo !== 'All owners';
-    var heads = ['#', 'Player', 'Pos', 'KTC', 'KTC pos'].concat(oneOwner ? [] : ['Owner']).concat(['Draft class', 'Cost']);
+    var heads = ['#', 'Player', 'RTB rank', 'Devy ranking'].concat(oneOwner ? [] : ['Owner']).concat(['Draft class', 'Cost']);
     // filtered to one owner, the table sits in his card
     el('dvRosterCards').innerHTML = oneOwner
       ? '<div class="squadgrid"><div class="card squad" style="max-width:720px"><div class="shead"><div class="sname">' +
@@ -8810,16 +8810,16 @@ function renderDevy() {
         var url = i.ktcUrl > -1 ? String(r[i.ktcUrl] || '').trim() : '';
         var nm = '<b>' + r[i.player] + '</b>' + (String(r[i.status]).toLowerCase() === 'declared' ? ' <span class="chip seed">Declared</span>' : '') +
           '<div class="pmeta">' + r[i.school] + (cy ? ' · ' + cy : '') + (orig && orig !== o ? ' · via ' + orig : '') + '</div>';
+        var dr = k == null || i.ktcPos < 0 ? '' : String(r[i.ktcPos] || '');
         return [k == null ? '—' : lgRank[r[i.player]], nm, k == null ? r[i.pos] : lgPos[r[i.player]],
-          k == null ? '—' : (/^https:\/\/keeptradecut\.com\//.test(url) ? '<a href="' + url + '" target="_blank" rel="noopener">' + k + '</a>' : k),
-          k == null || i.ktcPos < 0 ? '—' : r[i.ktcPos]]
+          !dr ? '—' : (/^https:\/\/keeptradecut\.com\//.test(url) ? '<a href="' + url + '" target="_blank" rel="noopener">' + dr + '</a>' : dr)]
           .concat(oneOwner ? [] : [ownerTag(o, true)])
           .concat([r[i.cls] == null ? '' : r[i.cls], typeof r[i.cost] === 'number' ? '$' + Math.round(r[i.cost]) : (r[i.cost] || '')]);
-      }), oneOwner ? [0, 3, 5, 6] : [0, 3, 6, 7], [], 0, -1);
+      }), oneOwner ? [0, 4, 5] : [0, 5, 6], [], 0, -1);
     el('dvRosterNote').innerHTML = hasKtc
-      ? '<b>#</b> and <b>Pos</b> rank only the devy players our league holds (RB1 = the best running back any of us owns). ' +
-        '<b>KTC</b> and <b>KTC pos</b> are where he sits among all college players on <a href="https://keeptradecut.com/devy-rankings" target="_blank" rel="noopener">KeepTradeCut’s devy rankings</a>' +
-        (stamp ? ', as of ' + stamp : '') + '. A dash means he is not ranked there. Tap a KTC rank to open his page.'
+      ? '<b>#</b> and <b>RTB rank</b> count only the devy players our league holds (RB1 = the best running back any of us owns). ' +
+        '<b>Devy ranking</b> is his position rank among all college players on <a href="https://keeptradecut.com/devy-rankings" target="_blank" rel="noopener">KeepTradeCut</a>' +
+        (stamp ? ', as of ' + stamp : '') + '; a dash means he is not ranked there. <b>Draft class</b> is the first NFL draft he can enter.'
       : 'Players still in college or declared for the NFL draft. KeepTradeCut ranks appear here after the weekly scan has run once.';
   } else if (dvSub === 'history') {
     var fy = el('selDvYear').value, fo2 = el('selDvOwner').value,
