@@ -254,7 +254,7 @@
   .pathcard.byecard { border-left-color: #1d5fa8; }
   .pathlines > li.scli { list-style: none; margin-left: -18px; }
   table.dvros td .pmeta { font-size: 11.5px; color: var(--muted); }
-  @media (max-width: 560px) { table.dvros th:nth-child(8), table.dvros td:nth-child(8), table.dvros th:nth-child(7), table.dvros td:nth-child(7) { display: none; } }
+  @media (max-width: 560px) { table.dvros:not(.one) th:nth-child(8), table.dvros:not(.one) td:nth-child(8), table.dvros:not(.one) th:nth-child(7), table.dvros:not(.one) td:nth-child(7) { display: none; } }
   .scmust { padding: 7px 10px; margin: 5px 0 7px; background: var(--bg); border-radius: 8px; line-height: 1.5; font-size: 13.5px; }
   .sclist { list-style: none; margin: 4px 0 0; padding: 0; }
   .sclist li { padding: 7px 0; border-top: 1px solid var(--line); line-height: 1.5; font-size: 13.5px; }
@@ -1140,6 +1140,7 @@
         <label for="inpDvRosPlayer">Player</label><input id="inpDvRosPlayer" type="text" placeholder="Search player">
         <label for="selDvRosPos">Position</label><select id="selDvRosPos"><option>All positions</option></select>
         <label for="selDvRosSchool">School</label><select id="selDvRosSchool"><option>All schools</option></select>
+        <label for="selDvRosYear">Draft class</label><select id="selDvRosYear"><option>All years</option></select>
       </div>
       <div class="cards" id="dvRosterStats"></div>
       <div id="dvRosterCards"></div>
@@ -8750,6 +8751,10 @@ function renderDevy() {
       });
       posSel.innerHTML = '<option>All positions</option>' + Object.keys(posSet).sort().map(function (x) { return '<option>' + x + '</option>'; }).join('');
       schSel.innerHTML = '<option>All schools</option>' + Object.keys(schSet).sort().map(function (x) { return '<option>' + x + '</option>'; }).join('');
+      var ySet = {};
+      rows.forEach(function (r) { if (dvHeld(r[i.status]) && r[i.cls] != null && String(r[i.cls]).trim() !== '') ySet[String(r[i.cls]).trim()] = 1; });
+      el('selDvRosYear').innerHTML = '<option>All years</option>' + Object.keys(ySet).sort().map(function (x) { return '<option>' + x + '</option>'; }).join('') + '<option>Not set</option>';
+      el('selDvRosYear').onchange = renderDevy;
       posSel.onchange = renderDevy; schSel.onchange = renderDevy;
       el('inpDvRosPlayer').oninput = renderDevy;
     }
@@ -8760,6 +8765,8 @@ function renderDevy() {
       if (rq && String(r[i.player]).toLowerCase().indexOf(rq) === -1) return false;
       if (rp !== 'All positions' && String(r[i.pos]).trim() !== rp) return false;
       if (rs !== 'All schools' && String(r[i.school]).trim() !== rs) return false;
+      var ry = el('selDvRosYear').value, cv = r[i.cls] == null ? '' : String(r[i.cls]).trim();
+      if (ry === 'Not set' ? cv !== '' : ry !== 'All years' && cv !== ry) return false;
       return true;
     });
     var byOwner = {};
@@ -8788,9 +8795,15 @@ function renderDevy() {
     var show = ord.filter(function (r) { return held.indexOf(r) > -1 && (fo === 'All owners' || String(r[i.cur]).trim() === fo); });
     var hasKtc = nRanked > 0, stamp = '';
     if (i.ktcAt > -1) allHeld.forEach(function (r) { var d = r[i.ktcAt]; if (d && !stamp) stamp = /^\d{4}-\d\d-\d\d/.test(String(d)) ? String(d).slice(0, 10) : String(d); });
-    el('dvRosterCards').innerHTML = '<div class="twrap"><table id="dvRosTable" class="fit dvros"></table></div>';
-    sortableTable('dvRosTable',
-      ['#', 'Player', 'Pos', 'KTC', 'KTC pos', 'Owner', 'Draft class', 'Cost'],
+    var oneOwner = fo !== 'All owners';
+    var heads = ['#', 'Player', 'Pos', 'KTC', 'KTC pos'].concat(oneOwner ? [] : ['Owner']).concat(['Draft class', 'Cost']);
+    // filtered to one owner, the table sits in his card
+    el('dvRosterCards').innerHTML = oneOwner
+      ? '<div class="squadgrid"><div class="card squad" style="max-width:720px"><div class="shead"><div class="sname">' +
+        '<div class="savatar" style="background:' + ownerColor(fo) + '">' + ownerInitials(fo) + '</div><h3>' + fo + '</h3></div>' +
+        '<span class="scount">' + show.length + '</span></div><table id="dvRosTable" class="dvros one"></table></div></div>'
+      : '<div class="twrap"><table id="dvRosTable" class="fit dvros"></table></div>';
+    sortableTable('dvRosTable', heads,
       show.map(function (r) {
         var o = String(r[i.cur]).trim(), orig = String(r[i.orig]).trim(), k = kt(r);
         var cy = i.yr > -1 ? String(r[i.yr] == null ? '' : r[i.yr]).trim() : '';
@@ -8799,10 +8812,10 @@ function renderDevy() {
           '<div class="pmeta">' + r[i.school] + (cy ? ' · ' + cy : '') + (orig && orig !== o ? ' · via ' + orig : '') + '</div>';
         return [k == null ? '—' : lgRank[r[i.player]], nm, k == null ? r[i.pos] : lgPos[r[i.player]],
           k == null ? '—' : (/^https:\/\/keeptradecut\.com\//.test(url) ? '<a href="' + url + '" target="_blank" rel="noopener">' + k + '</a>' : k),
-          k == null || i.ktcPos < 0 ? '—' : r[i.ktcPos],
-          ownerTag(o, true), r[i.cls] == null ? '' : r[i.cls],
-          typeof r[i.cost] === 'number' ? '$' + Math.round(r[i.cost]) : (r[i.cost] || '')];
-      }), [0, 3, 6, 7], [], 0, -1);
+          k == null || i.ktcPos < 0 ? '—' : r[i.ktcPos]]
+          .concat(oneOwner ? [] : [ownerTag(o, true)])
+          .concat([r[i.cls] == null ? '' : r[i.cls], typeof r[i.cost] === 'number' ? '$' + Math.round(r[i.cost]) : (r[i.cost] || '')]);
+      }), oneOwner ? [0, 3, 5, 6] : [0, 3, 6, 7], [], 0, -1);
     el('dvRosterNote').innerHTML = hasKtc
       ? '<b>#</b> and <b>Pos</b> rank only the devy players our league holds (RB1 = the best running back any of us owns). ' +
         '<b>KTC</b> and <b>KTC pos</b> are where he sits among all college players on <a href="https://keeptradecut.com/devy-rankings" target="_blank" rel="noopener">KeepTradeCut’s devy rankings</a>' +
