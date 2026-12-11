@@ -554,7 +554,13 @@
     #recTable[data-v="career"] th:nth-child(1), #recTable[data-v="career"] td:nth-child(1), #recTable[data-v="career"] th:nth-child(6), #recTable[data-v="career"] td:nth-child(6), #recTable[data-v="career"] th:nth-child(8), #recTable[data-v="career"] td:nth-child(8), #recTable[data-v="career"] th:nth-child(11), #recTable[data-v="career"] td:nth-child(11) { display: none; }
     #recTable[data-v="p_career"] th:nth-child(2), #recTable[data-v="p_career"] td:nth-child(2), #recTable[data-v="p_career"] th:nth-child(9), #recTable[data-v="p_career"] td:nth-child(9) { display: none; }
     #seasonTable th:nth-child(8), #seasonTable td:nth-child(8), #seasonTable th:nth-child(9), #seasonTable td:nth-child(9) { display: none; }
-    #draftTable th:nth-child(5), #draftTable td:nth-child(5), #draftTable th:nth-child(8), #draftTable td:nth-child(8), #draftTable th:nth-child(9), #draftTable td:nth-child(9), #draftTable th:nth-child(12), #draftTable td:nth-child(12) { display: none; }
+    /* draft table: all columns stay; swipe sideways, Player stays pinned */
+    #draftTable { width: max-content; min-width: 100%; }
+    #draftTable td:not(.num) { white-space: nowrap; }
+    #draftTable th { padding: 6px 8px; }
+    #draftTable td { padding: 6px 8px; }
+    #draftTable th:nth-child(3), #draftTable td:nth-child(3) { position: sticky; left: 0; background: var(--card); z-index: 1; box-shadow: 1px 0 0 var(--line); }
+    #draftTable[data-oneyear="1"] th:nth-child(3), #draftTable[data-oneyear="1"] td:nth-child(3) { left: 0; }
     #drecTable[data-v="keeperhof"] th:nth-child(1), #drecTable[data-v="keeperhof"] td:nth-child(1), #drecTable[data-v="keeperhof"] th:nth-child(10), #drecTable[data-v="keeperhof"] td:nth-child(10) { display: none; }
     #opDivs th:nth-child(2), #opDivs td:nth-child(2) { display: none; }
     table.dhy { font-size: 10.5px; border-width: 1px; } table.dhy th, table.dhy td { padding: 5px 2px !important; } table.dhy th.dvh { font-size: 10.5px; letter-spacing: 0; }
@@ -568,7 +574,6 @@
     #trophyTable th:nth-child(5), #trophyTable td:nth-child(5), #trophyTable th:nth-child(7), #trophyTable td:nth-child(7) { display: none; }
     #trophyTable .obadge { padding: 2px 6px; font-size: 11px; }
     #recTable[data-v="p_picks"] { font-size: 10.5px; } #recTable[data-v="p_picks"] td, #recTable[data-v="p_picks"] th { padding-left: 3px; padding-right: 3px; white-space: normal; }
-    #draftTable th:nth-child(10), #draftTable td:nth-child(10) { display: none; }
     #opDivs th:nth-child(4), #opDivs td:nth-child(4) { display: none; }
   }
   @media (max-width: 380px) {
@@ -1270,7 +1275,7 @@ try { var _cc = localStorage.getItem('rtb_cfg_v1'); if (_cc) CONFIG = JSON.parse
 // ---------- static-site adapter ----------
 // The pages are served from GitHub Pages; the data still comes live from the
 // Google Sheet through the league's Apps Script JSON API.
-var RTB_BUILD = '1209.1052';
+var RTB_BUILD = '1210.1927';
 window.RTB_BUILD = RTB_BUILD;
 var API_URL = 'https://script.google.com/macros/s/AKfycbzkXxO6P94GnRy9l3Uu9982gwv2D_BP1JF31diQ2KLCoAc-cr7jSWFenzf7KrXeHgevBQ/exec';
 var google = { script: {} };
@@ -3324,7 +3329,7 @@ function renderDraft() {
   el('draftTable').dataset.oneyear = /^\d{4}$/.test(el('selDYear').value) ? '1' : '';
   sortableTable('draftTable', heads, html, [5, 7, 8, 9, 10, 11, 12], []);
   el('draftNote').textContent = (rows.length > cap ? 'Showing top ' + cap + ' of ' + rows.length + ' by price - narrow the filters or download the CSV for everything. ' : '') +
-    '2025 points via FantasyPros half-PPR.';
+    '2025 points via FantasyPros half-PPR.' + (window.innerWidth <= 700 ? ' Swipe the table sideways to see every column.' : '');
 }
 function renderPlayerHist() {
   if (!SEC) return;
