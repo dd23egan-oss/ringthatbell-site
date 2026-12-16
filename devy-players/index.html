@@ -742,6 +742,7 @@
 
     <div class="champStrip small" id="champStrip"></div>
     <div id="homeChases" style="display:none"></div>
+    <div id="homeNames" style="display:none"></div>
 
 
     <h2 class="secHead">This season</h2>
@@ -1275,7 +1276,7 @@ try { var _cc = localStorage.getItem('rtb_cfg_v1'); if (_cc) CONFIG = JSON.parse
 // ---------- static-site adapter ----------
 // The pages are served from GitHub Pages; the data still comes live from the
 // Google Sheet through the league's Apps Script JSON API.
-var RTB_BUILD = '1215.2002';
+var RTB_BUILD = '1215.2006';
 window.RTB_BUILD = RTB_BUILD;
 var API_URL = 'https://script.google.com/macros/s/AKfycbzkXxO6P94GnRy9l3Uu9982gwv2D_BP1JF31diQ2KLCoAc-cr7jSWFenzf7KrXeHgevBQ/exec';
 var google = { script: {} };
@@ -1958,6 +1959,55 @@ function renderHomeChases() {
   box.innerHTML = '<h2 class="secHead">Chasing history</h2><div class="card"><ul style="margin:4px 0 4px 18px;padding:0">' +
     lines.slice(0, 5).map(function (L) { return '<li style="margin:4px 0">' + L + '</li>'; }).join('') + '</ul></div>';
 }
+// "Naming rights": who owns whose team name this season (constitution XV: beat an owner by over 75 points)
+function renderHomeNames() {
+  var box = el('homeNames');
+  if (!box || !DATA || !DATA.games) return;
+  var rows = DATA.games.rows;
+  var gy = G('Year'), gs = G('SerialWeek'), go = G('Owner'), gop = G('Opponent'), gpf = G('PointsFor'),
+      gpa = G('PointsAgainst'), gwl = G('WeekLabel');
+  var maxYear = 0;
+  rows.forEach(function (r) { maxYear = Math.max(maxYear, Number(r[gy]) || 0); });
+  var BANNED = 'Ryan';                      // 2019 rule: forever banned from owning other owners' names
+  var ev = [];
+  rows.forEach(function (r) {
+    if (Number(r[gy]) !== maxYear) return;
+    var pf = Number(r[gpf]) || 0, pa = Number(r[gpa]) || 0;
+    if (pf - pa > 75) ev.push({ w: r[go], l: r[gop], m: pf - pa, s: Number(r[gs]) || 0, lab: String(r[gwl] || '') });
+  });
+  ev.sort(function (a, b) { return a.s - b.s; });
+  var byL = {}, order = [];
+  ev.forEach(function (e) {
+    if (e.w === BANNED) return;
+    if (!byL[e.l]) { byL[e.l] = []; order.push(e.l); }
+    byL[e.l].push(e);
+  });
+  var banned = ev.filter(function (e) { return e.w === BANNED; });
+  var items = order.map(function (l) {
+    var h = byL[l], cur = h[h.length - 1];
+    var prev = h.slice(0, -1);
+    return { l: l, cur: cur, prev: prev };
+  }).sort(function (a, b) { return b.cur.s - a.cur.s; });
+  var html = '';
+  if (items.length) {
+    html += '<table><thead><tr><th>Name</th><th>Owned by</th><th>How</th></tr></thead><tbody>' +
+      items.map(function (it) {
+        var prevTxt = it.prev.length
+          ? '<div class="note" style="margin:2px 0 0">Earlier this season: ' + it.prev.map(function (e) {
+              return e.w + ' (' + e.lab + ', by ' + n1(e.m) + ')'; }).join(', ') + '</div>' : '';
+        return '<tr><td><b>' + it.l + '</b></td><td>' + ownerTag(it.cur.w) + '</td><td>Won by <b>' + n1(it.cur.m) +
+          '</b> in ' + (it.cur.lab || 'week ' + it.cur.s) + prevTxt + '</td></tr>';
+      }).join('') + '</tbody></table>';
+  } else {
+    html += '<div class="note" style="margin:4px 0">Nobody owns another owner’s name yet in ' + maxYear + '.</div>';
+  }
+  var foot = '<div class="note" style="margin-top:8px">Beat an owner by <b>over 75 points</b> and you own his team name until another owner does it to him. ' +
+    'Names reset every season. Trades of naming rights are not tracked here.';
+  foot += ' <b>' + BANNED + '</b> is forever banned from owning other owners’ names (2019 rule) after refusing to let others change his team name' +
+    (banned.length ? '; he beat ' + banned.map(function (e) { return e.l + ' by ' + n1(e.m) + ' (' + (e.lab || 'week ' + e.s) + ')'; }).join(' and ') + ', but cannot take the name' : '') + '.</div>';
+  box.style.display = 'block';
+  box.innerHTML = '<h2 class="secHead">Naming rights · ' + maxYear + '</h2><div class="card"><div class="twrap" style="border:0">' + html + '</div>' + foot + '</div>';
+}
 function renderHome() {
   var name = CONFIG.LeagueName || 'Ring That Bell Fantasy Football';
   el('heroTitle').textContent = name;
@@ -1976,6 +2026,7 @@ function renderHome() {
      'draft, settle arguments with the record book, and look back on the teams of the past.');
   startCountdown();
   try { renderHomeChases(); } catch (eCh) { }
+  try { renderHomeNames(); } catch (eNm) { }
 
   var ch = DATA.champions.rows.slice().sort(function (a, b) { return b[C('Year')] - a[C('Year')]; });
   var latest = ch[0];
