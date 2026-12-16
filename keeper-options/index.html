@@ -1276,7 +1276,7 @@ try { var _cc = localStorage.getItem('rtb_cfg_v1'); if (_cc) CONFIG = JSON.parse
 // ---------- static-site adapter ----------
 // The pages are served from GitHub Pages; the data still comes live from the
 // Google Sheet through the league's Apps Script JSON API.
-var RTB_BUILD = '1215.2006';
+var RTB_BUILD = '1215.2008';
 window.RTB_BUILD = RTB_BUILD;
 var API_URL = 'https://script.google.com/macros/s/AKfycbzkXxO6P94GnRy9l3Uu9982gwv2D_BP1JF31diQ2KLCoAc-cr7jSWFenzf7KrXeHgevBQ/exec';
 var google = { script: {} };
@@ -1990,23 +1990,24 @@ function renderHomeNames() {
   }).sort(function (a, b) { return b.cur.s - a.cur.s; });
   var html = '';
   if (items.length) {
-    html += '<table><thead><tr><th>Name</th><th>Owned by</th><th>How</th></tr></thead><tbody>' +
-      items.map(function (it) {
-        var prevTxt = it.prev.length
-          ? '<div class="note" style="margin:2px 0 0">Earlier this season: ' + it.prev.map(function (e) {
-              return e.w + ' (' + e.lab + ', by ' + n1(e.m) + ')'; }).join(', ') + '</div>' : '';
-        return '<tr><td><b>' + it.l + '</b></td><td>' + ownerTag(it.cur.w) + '</td><td>Won by <b>' + n1(it.cur.m) +
-          '</b> in ' + (it.cur.lab || 'week ' + it.cur.s) + prevTxt + '</td></tr>';
-      }).join('') + '</tbody></table>';
+    html += items.map(function (it) {
+      var prevTxt = it.prev.length
+        ? '<div style="font-size:12.5px;color:var(--muted,#666);margin-top:3px">Earlier this season: ' + it.prev.map(function (e) {
+            return e.w + ' took it in ' + (e.lab || 'week ' + e.s) + ' (by ' + n1(e.m) + ')'; }).join('; ') + '.</div>' : '';
+      return '<div style="padding:10px 0;border-bottom:1px solid var(--line,#ddd)">' +
+        '<div style="font-size:16px"><b>' + it.cur.w + '</b> owns <b>' + it.l + '</b>’s name</div>' +
+        '<div style="font-size:13.5px;margin-top:2px">Won by <b>' + n1(it.cur.m) + '</b> points in ' + (it.cur.lab || 'week ' + it.cur.s) + '.</div>' +
+        prevTxt + '</div>';
+    }).join('');
   } else {
-    html += '<div class="note" style="margin:4px 0">Nobody owns another owner’s name yet in ' + maxYear + '.</div>';
+    html += '<div style="padding:8px 0">Nobody owns another owner’s name yet in ' + maxYear + '.</div>';
   }
-  var foot = '<div class="note" style="margin-top:8px">Beat an owner by <b>over 75 points</b> and you own his team name until another owner does it to him. ' +
-    'Names reset every season. Trades of naming rights are not tracked here.';
-  foot += ' <b>' + BANNED + '</b> is forever banned from owning other owners’ names (2019 rule) after refusing to let others change his team name' +
-    (banned.length ? '; he beat ' + banned.map(function (e) { return e.l + ' by ' + n1(e.m) + ' (' + (e.lab || 'week ' + e.s) + ')'; }).join(' and ') + ', but cannot take the name' : '') + '.</div>';
+  var ryan = '<div style="margin-top:12px;padding:10px 12px;border-left:4px solid #C9A227;background:rgba(201,162,39,.12);border-radius:4px;font-size:13.5px">' +
+    '<b>Ryan can never own another owner’s name.</b> The league banned him for life in 2019 after he refused to let others change his team name.' +
+    (banned.length ? ' This season he beat ' + banned.map(function (e) { return e.l + ' by ' + n1(e.m) + ' (' + (e.lab || 'week ' + e.s) + ')'; }).join(' and ') + ', which would have been enough, but he can’t take the name.' : '') +
+    '</div>';
   box.style.display = 'block';
-  box.innerHTML = '<h2 class="secHead">Naming rights · ' + maxYear + '</h2><div class="card"><div class="twrap" style="border:0">' + html + '</div>' + foot + '</div>';
+  box.innerHTML = '<h2 class="secHead">Naming rights · ' + maxYear + '</h2><div class="card">' + html + ryan + '</div>';
 }
 function renderHome() {
   var name = CONFIG.LeagueName || 'Ring That Bell Fantasy Football';
