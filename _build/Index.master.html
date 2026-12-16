@@ -1886,9 +1886,11 @@ function renderHomeNames() {
   var html = '';
   if (items.length) {
     html += items.map(function (it) {
+      var chain = it.prev.concat([it.cur]);
       var prevTxt = it.prev.length
-        ? '<div style="font-size:12.5px;color:var(--muted,#666);margin-top:3px">Earlier this season: ' + it.prev.map(function (e) {
-            return e.w + ' took it in ' + (e.lab || 'week ' + e.s) + ' (by ' + n1(e.m) + ')'; }).join('; ') + '.</div>' : '';
+        ? '<div style="font-size:12.5px;color:var(--muted,#666);margin-top:3px">Earlier this season: ' + it.prev.map(function (e, k) {
+            return e.w + ' took ' + (k === 0 ? it.l + '\u2019s name' : 'it from ' + chain[k - 1].w) + ' in ' + (e.lab || 'week ' + e.s) + ' (won by ' + n1(e.m) + ' points)'; }).join('; ') +
+          '; then ' + it.cur.w + ' took it from ' + it.prev[it.prev.length - 1].w + '.</div>' : '';
       return '<div style="padding:10px 0;border-bottom:1px solid var(--line,#ddd)">' +
         '<div style="font-size:16px"><b>' + it.cur.w + '</b> owns <b>' + it.l + '</b>’s name</div>' +
         '<div style="font-size:13.5px;margin-top:2px">Won by <b>' + n1(it.cur.m) + '</b> points in ' + (it.cur.lab || 'week ' + it.cur.s) + '.</div>' +
