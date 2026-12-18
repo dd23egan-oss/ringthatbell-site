@@ -7794,9 +7794,12 @@ function qsVal_(e, b) {
   if (qsHidden_(e)) return '';   // a filter the current view hides doesn't belong in the link
   var v = qsRaw_(e, b);
   if (e.tagName === 'SELECT') {
+    // only an "All ..." choice that is also the page's default is left out; a year or a name is always
+    // written, so a link keeps showing the same season after the default moves on
+    var opt = e.options[e.selectedIndex];
+    if (!opt || !/^(all\b|no one\b)/i.test(String(opt.text).trim())) return v;
     if (e.dataset.qsdef != null) return v === e.dataset.qsdef ? '' : v;
-    // not seen before: the first "All ..." choice is the usual default
-    if (e.selectedIndex <= 0 && /^(all\b|no one\b)/i.test(((e.options[0] || {}).text || '').trim())) return '';
+    return e.selectedIndex <= 0 ? '' : v;
   }
   return v;
 }
@@ -8196,8 +8199,8 @@ function initLNTabs() {
     var tb = routeGetQS('tab');
     if (tb && LNTABS.some(function (t) { return t[0] === tb; })) lnSub = tb;
     // deep link to one lineup: /lineups?y=2024&w=7&o=Brian
-    if (CURPAGE === 'lineups' && routeGetQS('y') && !PENDING_LU) {
-      PENDING_LU = { y: String(routeGetQS('y')), w: String(routeGetQS('w') || ''), o: routeGetQS('o') || '' };
+    if (CURPAGE === 'lineups' && (routeGetQS('y') || routeGetQS('w') || routeGetQS('o')) && !PENDING_LU) {
+      PENDING_LU = { y: String(routeGetQS('y') || ''), w: String(routeGetQS('w') || ''), o: routeGetQS('o') || '' };
       if (!tb) lnSub = 'lineup';
     }
   }
