@@ -747,7 +747,7 @@
     <h2 class="secHead">League history</h2>
     <div class="tiles" id="tilesHistory"></div>
     <h2 class="secHead">Draft dollars</h2>
-    <div class="budgetDuo" id="homeBudgets"><div class="note">Loading draft dollars\u2026</div></div>
+    <div class="budgetDuo" id="homeBudgets"><div class="note">Loading draft dollars…</div></div>
 
     <h2 class="secHead">League payouts</h2>
     <div id="homePayouts"></div>
@@ -1804,7 +1804,7 @@ function renderHomeChases() {
   function f2(x) { return (Math.round(x * 100) / 100).toFixed(2); }
   // rank with ties: 1 + how many are strictly better
   function rankOf(list, val, desc) {
-    var k = 1; list.forEach(function (x) { if (desc ? x > val : x < val) k++; }); return k;
+    var k = 1; list.forEach(function (x) { if (desc ? x > val + 1e-9 : x < val - 1e-9) k++; }); return k;
   }
   function tied(list, val) { var n = 0; list.forEach(function (x) { if (Math.abs(x - val) < 1e-9) n++; }); return n > 1; }
   function rk(n, t) { return (t ? 'tied for ' : '') + '#' + n; }
@@ -1855,7 +1855,7 @@ function renderHomeChases() {
   function pg(x) { return f2(x) + ' a game'; }
   function sg(x) { return (x >= 0 ? '+' : '') + f2(x) + ' a game'; }
   var SM = [
-    ['bestseason', true, function (a) { return a.pf / a.g; }, 'most points per game in a regular season',
+    ['highseason', true, function (a) { return a.pf / a.g; }, 'most points per game in a regular season',
       function (a) { return a.o + (done ? ' averaged ' : ' is averaging ') + f2(a.pf / a.g) + ' (' + n1(a.pf) + ' total).'; },
       function (a) { return pg(a.pf / a.g); }],
     ['lowseason', false, function (a) { return a.pf / a.g; }, 'fewest points per game in a regular season',
@@ -1872,27 +1872,72 @@ function renderHomeChases() {
       function (a) { return sg((a.pf - a.pa) / a.g); }],
     ['difflo', false, function (a) { return (a.pf - a.pa) / a.g; }, 'worst point differential in a regular season',
       function (a) { return a.o + ' ' + (done ? 'was ' : 'is ') + sg((a.pf - a.pa) / a.g) + '.'; },
-      function (a) { return sg((a.pf - a.pa) / a.g); }],
-    ['bestrec', true, function (a) { return a.w / a.g; }, 'best regular-season record',
-      function (a) { return a.o + (done ? ' went ' : ' is ') + a.w + '\u2013' + a.l + '.'; },
-      function (a) { return a.w + '\u2013' + a.l; }],
-    ['worstrec', false, function (a) { return a.w / a.g; }, 'worst regular-season record',
-      function (a) { return a.o + (done ? ' went ' : ' is ') + a.w + '\u2013' + a.l + '.'; },
-      function (a) { return a.w + '\u2013' + a.l; }]
+      function (a) { return sg((a.pf - a.pa) / a.g); }]
   ];
+  // mid-season, a 2026 line is compared only with finished seasons (so "pace" is against real records)
+  var finished = pool.filter(function (a) { return done || a.y !== maxYear; });
   SM.forEach(function (m) {
-    var vals = pool.map(m[2]);
-    var sorted = pool.slice().sort(function (a, b) { return m[1] ? m[2](b) - m[2](a) : m[2](a) - m[2](b); });
     curS.forEach(function (a) {
+      var others = finished.filter(function (x) { return x !== a; });
+      var vals = others.map(m[2]).concat([m[2](a)]);
       var v = m[2](a), n = rankOf(vals, v, m[1]);
       if (n > 5) return;
       var t = tied(vals, v);
-      var other;
-      if (n === 1) {
-        var prev = sorted.filter(function (x) { return x !== a; })[0];
-        other = prev ? (t ? 'Shares the record with ' : 'Previous record: ') + prev.o + ', ' + m[5](prev) + ' in ' + prev.y + '.' : '';
-      } else other = 'Record: ' + sorted[0].o + ', ' + m[5](sorted[0]) + ' in ' + sorted[0].y + '.';
-      items.push({ group: 1, sort: n, head: '<b>' + rk(n, t) + '</b> ' + m[3] + ' ' + (done ? 'ever' : 'pace ever'),
+      var sorted = others.slice().sort(function (x, y) { return m[1] ? m[2](y) - m[2](x) : m[2](x) - m[2](y); });
+      var top = sorted[0], other = '';
+      if (top) other = n === 1 ? (t ? 'Shares the record with ' : 'Previous record: ') + top.o + ', ' + m[5](top) + ' in ' + top.y + '.'
+        : 'Record: ' + top.o + ', ' + m[5](top) + ' in ' + top.y + '.';
+      items.push({ group: 1, sort: n, head: done ? '<b>' + rk(n, t) + '</b> ' + m[3] + ' ever'
+          : 'On pace for the <b>' + rk(n, t) + '</b> ' + m[3] + ' ever',
+        detail: m[4](a) + ' ' + other, rec: m[0], set: 'regular' });
+    });
+  });
+
+  // all-play (every score against all eleven others each week) and luck, the way the record book counts them
+  var apW = {}, apR = {};
+  played.forEach(function (r) {
+    if (r[gset] !== 'Regular Season') return;
+    var k = r[go] + '|' + r[gy];
+    (apW[r[gs]] = apW[r[gs]] || []).push([k, Number(r[gpf]) || 0]);
+    var x = apR[k] = apR[k] || { o: r[go], y: Number(r[gy]), w: 0, l: 0, apw: 0, apl: 0 };
+    if ((Number(r[gpf]) || 0) > (Number(r[gpa]) || 0)) x.w++; else x.l++;
+  });
+  Object.keys(apW).forEach(function (sw) {
+    apW[sw].forEach(function (p) {
+      apW[sw].forEach(function (q) {
+        if (p === q) return;
+        if (p[1] > q[1]) apR[p[0]].apw++; else if (p[1] < q[1]) apR[p[0]].apl++; else { apR[p[0]].apw += 0.5; apR[p[0]].apl += 0.5; }
+      });
+    });
+  });
+  var apL = Object.keys(apR).map(function (k) {
+    var x = apR[k], tot = x.apw + x.apl, g = x.w + x.l;
+    x.pct = tot ? x.apw / tot : 0; x.luck = x.w - (tot ? x.apw / tot * g : 0);
+    return x;
+  }).filter(function (x) { return x.w + x.l >= 8 || (x.y === maxYear && x.w + x.l >= 4); });
+  function apf(n) { return n % 1 ? n.toFixed(1) : String(n); }
+  [['allplayyear', true, function (x) { return x.pct; }, 'best all-play season',
+     function (x) { return x.o + ' ' + (done ? 'went ' : 'is ') + apf(x.apw) + '\u2013' + apf(x.apl) + ' against the whole league (' + x.pct.toFixed(3).replace(/^0/, '') + ').'; },
+     function (x) { return x.pct.toFixed(3).replace(/^0/, ''); }],
+   ['aplucky', true, function (x) { return x.luck; }, 'luckiest season',
+     function (x) { return x.o + ' ' + (done ? 'went ' : 'is ') + x.w + '\u2013' + x.l + ' with scoring that earned ' + (x.w - x.luck).toFixed(1) + ' wins (+' + x.luck.toFixed(1) + ').'; },
+     function (x) { return '+' + x.luck.toFixed(1) + ' wins'; }],
+   ['apunlucky', false, function (x) { return x.luck; }, 'unluckiest season',
+     function (x) { return x.o + ' ' + (done ? 'went ' : 'is ') + x.w + '\u2013' + x.l + ' with scoring that earned ' + (x.w - x.luck).toFixed(1) + ' wins (\u2212' + Math.abs(x.luck).toFixed(1) + ').'; },
+     function (x) { return '\u2212' + Math.abs(x.luck).toFixed(1) + ' wins'; }]
+  ].forEach(function (m) {
+    var fin = apL.filter(function (x) { return done || x.y !== maxYear; });
+    apL.forEach(function (a) {
+      if (a.y !== maxYear) return;
+      var others = fin.filter(function (x) { return x !== a; });
+      var vals = others.map(m[2]).concat([m[2](a)]);
+      var v = m[2](a), n = rankOf(vals, v, m[1]);
+      if (n > 5) return;
+      var t = tied(vals, v);
+      var top = others.slice().sort(function (x, y) { return m[1] ? m[2](y) - m[2](x) : m[2](x) - m[2](y); })[0], other = '';
+      if (top) other = (n === 1 ? (t ? 'Shares the record with ' : 'Previous record: ') : 'Record: ') + top.o + ', ' + m[5](top) + ' in ' + top.y + '.';
+      items.push({ group: 1, sort: n, head: done ? '<b>' + rk(n, t) + '</b> ' + m[3] + ' ever'
+          : 'On pace for the <b>' + rk(n, t) + '</b> ' + m[3] + ' ever',
         detail: m[4](a) + ' ' + other, rec: m[0], set: 'regular' });
     });
   });
@@ -2267,22 +2312,22 @@ function renderSeasonOwner_(o) {
   var heads, rows, nums, sum = '';
   if (seSub === 'div') {
     var places = [];
-    heads = ['Year', 'Division', 'Division finish', 'W', 'L', 'Win %', 'PF', 'PA', 'Seed', 'Schedule'];
+    heads = ['Year', 'Division', 'Division finish', 'W', 'L', 'Win %', 'PF', 'PA', 'Seed'];
     rows = mine.map(function (r) {
       var dp = seDivPlace_(byY[r[S('Year')]], r); places.push(dp.place);
-      return [r[S('Year')], r[S('Division')], ordinal_(dp.place) + ' of ' + dp.of +
+      return [schedLink_(o, r[S('Year')], String(r[S('Year')])), r[S('Division')], ordinal_(dp.place) + ' of ' + dp.of +
         (r[S('DivisionChampion')] === true ? ' <span class="chip div">Champ</span>' : ''),
         r[S('Wins')], r[S('Losses')], pct(r[S('Wins')], r[S('Losses')]), n1(r[S('PointsFor')]), n1(r[S('PointsAgainst')]),
-        r[S('Seed')] || '\u2014', schedLink_(o, r[S('Year')], 'Schedule')];
+        r[S('Seed')] || '\u2014'];
     });
     nums = [0, 3, 4, 5, 6, 7, 8];
     var dc = mine.filter(function (r) { return r[S('DivisionChampion')] === true; }).length;
     sum = dc + ' division title' + (dc === 1 ? '' : 's') + ' \u00b7 average division finish ' + avg(places).toFixed(1);
   } else if (seSub === 'final') {
-    heads = ['Year', 'Finish', 'Division', 'Seed', 'W', 'L', 'PF', 'PA', 'Playoffs', 'Honors', 'Schedule'];
+    heads = ['Year', 'Finish', 'Division', 'Seed', 'W', 'L', 'PF', 'PA', 'Playoffs', 'Honors'];
     rows = mine.map(function (r) {
-      return [r[S('Year')], ordinal_(Number(r[S('FinalRank')]) || 0), r[S('Division')], r[S('Seed')] || '\u2014', r[S('Wins')], r[S('Losses')],
-        n1(r[S('PointsFor')]), n1(r[S('PointsAgainst')]), r[S('PlayoffAppearance')] === true ? 'Yes' : '', chips(r), schedLink_(o, r[S('Year')], 'Schedule')];
+      return [schedLink_(o, r[S('Year')], String(r[S('Year')])), ordinal_(Number(r[S('FinalRank')]) || 0), r[S('Division')], r[S('Seed')] || '\u2014', r[S('Wins')], r[S('Losses')],
+        n1(r[S('PointsFor')]), n1(r[S('PointsAgainst')]), r[S('PlayoffAppearance')] === true ? 'Yes' : '', chips(r)];
     });
     nums = [0, 1, 3, 4, 5, 6, 7];
     var w = 0, l = 0; mine.forEach(function (r) { w += Number(r[S('Wins')]) || 0; l += Number(r[S('Losses')]) || 0; });
@@ -2290,24 +2335,24 @@ function renderSeasonOwner_(o) {
       avg(mine.map(function (r) { return Number(r[S('FinalRank')]) || 0; })).toFixed(1);
   } else if (seSub === 'pf' || seSub === 'pa') {
     var isPF = seSub === 'pf', ranks = [];
-    heads = ['Year', isPF ? 'PF rank' : 'PA rank', isPF ? 'Points for' : 'Points against', 'Per week', 'W', 'L', 'Finish', 'Schedule'];
+    heads = ['Year', isPF ? 'PF rank' : 'PA rank', isPF ? 'Points for' : 'Points against', 'Per week', 'W', 'L', 'Finish'];
     rows = mine.map(function (r) {
       var yr = byY[r[S('Year')]];
       var rk = seRanks_(yr, isPF ? 'PointsFor' : 'PointsAgainst', isPF ? 'PFRank' : 'PARank')[o];
       ranks.push(rk);
-      return [r[S('Year')], ordinal_(rk) + ' of ' + yr.length, n1(r[S(isPF ? 'PointsFor' : 'PointsAgainst')]),
+      return [schedLink_(o, r[S('Year')], String(r[S('Year')])), ordinal_(rk) + ' of ' + yr.length, n1(r[S(isPF ? 'PointsFor' : 'PointsAgainst')]),
         n1(sePerWk_(r, isPF ? 'PointsFor' : 'PointsAgainst', isPF ? 'PtsForPerWeek' : 'PtsAgainstPerWeek')),
-        r[S('Wins')], r[S('Losses')], ordinal_(Number(r[S('FinalRank')]) || 0), schedLink_(o, r[S('Year')], 'Schedule')];
+        r[S('Wins')], r[S('Losses')], ordinal_(Number(r[S('FinalRank')]) || 0)];
     });
     nums = [0, 1, 2, 3, 4, 5, 6];
     var firsts = ranks.filter(function (x) { return x === 1; }).length;
     sum = 'Average ' + (isPF ? 'points-for' : 'points-against') + ' rank ' + avg(ranks).toFixed(1) + ' \u00b7 ' +
       (isPF ? 'led the league in scoring ' : 'faced the most points ') + firsts + ' time' + (firsts === 1 ? '' : 's');
   } else {
-    heads = ['Year', 'Seed', 'Made playoffs', 'Finish', 'Honors', 'Schedule'];
+    heads = ['Year', 'Seed', 'Made playoffs', 'Finish', 'Honors'];
     rows = mine.map(function (r) {
-      return [r[S('Year')], r[S('Seed')] || '\u2014', r[S('PlayoffAppearance')] === true ? 'Yes' : 'No',
-        ordinal_(Number(r[S('FinalRank')]) || 0), chips(r), schedLink_(o, r[S('Year')], 'Schedule')];
+      return [schedLink_(o, r[S('Year')], String(r[S('Year')])), r[S('Seed')] || '\u2014', r[S('PlayoffAppearance')] === true ? 'Yes' : 'No',
+        ordinal_(Number(r[S('FinalRank')]) || 0), chips(r)];
     });
     nums = [0, 1, 3];
     var po = mine.filter(function (r) { return r[S('PlayoffAppearance')] === true; }).length;
@@ -2315,8 +2360,8 @@ function renderSeasonOwner_(o) {
     sum = po + ' playoff appearance' + (po === 1 ? '' : 's') + ' in ' + mine.length + ' seasons \u00b7 ' + ti + ' title' + (ti === 1 ? '' : 's');
   }
   box.innerHTML = '<h2 style="margin-top:4px">' + o + ' \u2014 year by year</h2><div class="note" style="margin:0 0 8px">' + sum +
-    '. Choose \u201cAll owners\u201d to go back to a single season.</div><div class="twrap"><table id="seOwnerTable"></table></div>';
-  sortableTable('seOwnerTable', heads, rows, nums, [heads.length - 1]);
+    '. Click a year for that season\u2019s schedule. Choose \u201cAll owners\u201d to go back to one season.</div><div class="twrap"><table id="seOwnerTable"></table></div>';
+  sortableTable('seOwnerTable', heads, rows, nums);
 }
 function chips(r) {
   var out = '';
@@ -7688,18 +7733,20 @@ function setSelIf_(id, v) {
   return false;
 }
 // ---------- filters mirrored into the address bar ----------
-// Each page lists its filter and search boxes: [element id, URL parameter, tab it belongs to (or none),
-// optional "ready" test]. Changing one updates the URL, so Share / copy-paste reopens the same view.
-// Parameters already handled by a page's own code (year/owner on the record book, etc.) are not listed.
+// Each page lists its filter and search boxes: [element id, URL parameter, tab it belongs to (or none), options].
+// Changing one updates the URL, so Share / copy-paste reopens the same view. A value equal to the page's own
+// default is left out of the link. Options: ready() = wait for this before applying a link's value;
+// text = put the option's label (not its value) in the link; noApply = the page reads this parameter itself.
+// Parameters already handled by a page's own code (record book, schedule, devy history...) are not listed.
 var QSBIND = {
   topplayers: { sub: function () { return tpSub; }, tab: function () { return tpSub === 'players' ? '' : tpSub; }, b: [
     ['selTPOwner', 'owner', 'players'], ['selTPYear', 'year', 'players'], ['selTPPos', 'pos', 'players'],
     ['inpTPWPlayer', 'player', 'topweeks'], ['selTPWOwner', 'owner', 'topweeks'], ['selTPWPos', 'pos', 'topweeks'],
-    ['selTPWYear', 'year', 'topweeks'], ['selTPWWeek', 'week', 'topweeks'],
+    ['selTPWYear', 'year', 'topweeks'], ['selTPWWeek', 'week', 'topweeks', { text: 1 }],
     ['inpTPSPlayer', 'player', 'topseasons'], ['selTPSOwner', 'owner', 'topseasons'], ['selTPSPos', 'pos', 'topseasons'],
     ['selTPSYear', 'year', 'topseasons'],
     ['selTPMPos', 'pos', 'moststarted'], ['selTPMOwner', 'owner', 'moststarted'],
-    ['inpPH', 'player', 'phist', function () { return !!PHNAMES; }]] },
+    ['inpPH', 'player', 'phist', { ready: function () { return !!PHNAMES; } }]] },
   draft: { sub: function () { return curDsub; }, b: [
     ['inpDPlayer', 'player', 'board'], ['selDYear', 'year', 'board'], ['selDOwner', 'owner', 'board'],
     ['selDPos', 'pos', 'board'], ['selDCat', 'cat', 'board'], ['advf_prk_min', 'prk_min', 'board'], ['advf_prk_max', 'prk_max', 'board'], ['advf_adp_min', 'adp_min', 'board'], ['advf_adp_max', 'adp_max', 'board'], ['advf_padp_min', 'padp_min', 'board'], ['advf_padp_max', 'padp_max', 'board'], ['advf_pts_min', 'pts_min', 'board'], ['advf_pts_max', 'pts_max', 'board'], ['advf_eos_min', 'eos_min', 'board'], ['advf_eos_max', 'eos_max', 'board'], ['advf_eosp_min', 'eosp_min', 'board'], ['advf_eosp_max', 'eosp_max', 'board'], 
@@ -7707,6 +7754,7 @@ var QSBIND = {
     ['selDRPos', 'pos', 'records'], ['selDRCat', 'cat', 'records'], ['selDROwner', 'owner', 'records']] },
   keepers: { b: [['selKYear', 'year'], ['selKOwner', 'owner'], ['selKPos', 'pos'], ['inpKPlayer', 'player'], ['selKType', 'type']] },
   lineups: { sub: function () { return lnSub; }, b: [
+    ['selLUYear', 'y', 'lineup', { noApply: 1 }], ['selLUWeek', 'w', 'lineup', { noApply: 1 }], ['selLUOwner', 'o', 'lineup', { noApply: 1 }],
     ['selRSOwner', 'owner', 'rosters'], ['selRSYear', 'year', 'rosters'],
     ['selPSView', 'view', 'possc'], ['selPSPos', 'pos', 'possc'], ['selPSYear', 'year', 'possc']] },
   devydraft: { sub: function () { return dvSub; }, b: [
@@ -7714,7 +7762,7 @@ var QSBIND = {
     ['selDvRosSchool', 'rschool', 'roster'], ['selDvRosYear', 'rclass', 'roster'],
     ['selDvStatus', 'status', 'history'], ['inpDvPlayer', 'player', 'history'], ['selDvPick', 'pick', 'history']] },
   taxisquads: { b: [['selSquadOwner', 'owner']] },
-  thisweek: { b: [['selTWGame', 'game']] }
+  thisweek: { b: [['selTWGame', 'game', null, { text: 1 }]] }
 };
 var QSSTATE = {}, QS_FIRST = null, QS0 = null;
 try { QS0 = new URLSearchParams(location.search); } catch (eQ) { QS0 = null; }
@@ -7727,10 +7775,29 @@ function qsSet_(params) {
     history.replaceState(null, '', location.pathname + (q ? '?' + q : ''));
   } catch (e) { }
 }
-function qsVal_(e) {
-  var v = String(e.value == null ? '' : e.value).trim();
-  // the first "All …" / "No one" choice is the default: leave it out of the link
-  if (e.tagName === 'SELECT' && e.selectedIndex <= 0 && /^(all\b|no one\b)/i.test(((e.options[0] || {}).text || '').trim())) v = '';
+function qsOpt_(b) { return b[3] || {}; }
+function qsRaw_(e, b) {
+  if (e.tagName === 'SELECT' && qsOpt_(b).text) { var o = e.options[e.selectedIndex]; return o ? String(o.text).trim() : ''; }
+  return String(e.value == null ? '' : e.value).trim();
+}
+// remember what a select showed before anyone touched it: that is the page's default
+function qsNoteDef_(e, b) {
+  if (e.tagName === 'SELECT' && e.dataset.qsdef == null && e.options.length > 1) e.dataset.qsdef = qsRaw_(e, b);
+}
+function qsHidden_(e) {
+  for (var n = e; n && !(n.classList && n.classList.contains('view')); n = n.parentElement) {
+    if (n.style && n.style.display === 'none') return true;
+  }
+  return false;
+}
+function qsVal_(e, b) {
+  if (qsHidden_(e)) return '';   // a filter the current view hides doesn't belong in the link
+  var v = qsRaw_(e, b);
+  if (e.tagName === 'SELECT') {
+    if (e.dataset.qsdef != null) return v === e.dataset.qsdef ? '' : v;
+    // not seen before: the first "All ..." choice is the usual default
+    if (e.selectedIndex <= 0 && /^(all\b|no one\b)/i.test(((e.options[0] || {}).text || '').trim())) return '';
+  }
   return v;
 }
 function qsWrite_(page) {
@@ -7741,31 +7808,36 @@ function qsWrite_(page) {
   cfg.b.forEach(function (b) {
     if (b[2] && b[2] !== sub) { if (!act[b[1]]) out[b[1]] = ''; return; }
     var e = el(b[0]);
-    if (e) out[b[1]] = qsVal_(e);
+    if (e) out[b[1]] = qsVal_(e, b);
   });
   if (cfg.tab) out.tab = cfg.tab();
   qsSet_(out);
 }
 function qsApplyTick_(page) {
   var cfg = QSBIND[page];
-  if (!cfg || CURPAGE !== page) { QSSTATE[page] = 'done'; return true; }
+  if (!cfg || CURPAGE !== page) return true;
   var sub = cfg.sub ? cfg.sub() : null, want = QS0.get('tab');
   // wait until the page has opened the tab the link asked for
   if (want && cfg.sub && sub !== want && cfg.b.some(function (b) { return b[2] === want; })) return false;
   var left = 0;
   cfg.b.forEach(function (b) {
     if (b[2] && b[2] !== sub) return;
-    var v = QS0.get(b[1]);
-    if (v == null || v === '' || b._done) return;
+    var o = qsOpt_(b), v = QS0.get(b[1]);
+    if (o.noApply || v == null || v === '' || b._done) return;
     var e = el(b[0]);
-    if (!e || (b[3] && !b[3]())) { left++; return; }
+    if (!e || (o.ready && !o.ready())) { left++; return; }
     if (e.tagName === 'SELECT') {
       var hit = -1, lv = v.toLowerCase();
       for (var i = 0; i < e.options.length; i++) {
         if (String(e.options[i].value).toLowerCase() === lv || String(e.options[i].text).trim().toLowerCase() === lv) { hit = i; break; }
       }
-      if (hit < 0) { left++; return; }   // options not filled in yet
+      if (hit < 0) {
+        if (e.options.length > 1) b._done = 1;   // list is filled and the value isn't in it: ignore it
+        else left++;                              // list not filled in yet
+        return;
+      }
       b._done = 1;
+      qsNoteDef_(e, b);
       if (e.selectedIndex !== hit) { e.selectedIndex = hit; e.dispatchEvent(new Event('change')); }
     } else {
       b._done = 1;
@@ -7774,13 +7846,13 @@ function qsApplyTick_(page) {
   });
   return left === 0;
 }
-// called at the end of show(page)
+// called at the end of show(page); the first call is the page the visitor landed on
 function qsAfterShow_(page) {
-  if (!QSBIND[page]) return;
   if (QS_FIRST === null) QS_FIRST = page;
+  if (!QSBIND[page]) return;
   if (QSSTATE[page] === 'done') { setTimeout(function () { qsWrite_(page); }, 0); return; }
   if (QSSTATE[page] === 'pending') return;
-  var any = page === QS_FIRST && QS0 && QSBIND[page].b.some(function (b) { return QS0.get(b[1]); });
+  var any = page === QS_FIRST && QS0 && QSBIND[page].b.some(function (b) { return !qsOpt_(b).noApply && QS0.get(b[1]); });
   if (!any) { QSSTATE[page] = 'done'; setTimeout(function () { qsWrite_(page); }, 0); return; }
   QSSTATE[page] = 'pending';
   var t0 = Date.now();
@@ -7795,11 +7867,17 @@ function qsAfterShow_(page) {
   }, 250);
 }
 (function () {
-  function hook(ev) {
-    var id = ev.target && ev.target.id, cfg = QSBIND[CURPAGE];
-    if (!id || !cfg) return;
-    if (cfg.b.some(function (b) { return b[0] === id; })) setTimeout(function () { qsWrite_(CURPAGE); }, 0);
+  function bindingFor(id) {
+    var cfg = QSBIND[CURPAGE];
+    return cfg && id ? cfg.b.filter(function (b) { return b[0] === id; })[0] : null;
   }
+  function hook(ev) {
+    if (bindingFor(ev.target && ev.target.id)) setTimeout(function () { qsWrite_(CURPAGE); }, 0);
+  }
+  // before the visitor changes a select, note what it showed (the default)
+  function note(ev) { var b = bindingFor(ev.target && ev.target.id); if (b) qsNoteDef_(ev.target, b); }
+  document.addEventListener('focusin', note);
+  document.addEventListener('pointerdown', note, true);
   document.addEventListener('change', hook);
   document.addEventListener('input', hook);
   document.addEventListener('click', function (ev) {
@@ -8117,6 +8195,11 @@ function initLNTabs() {
     initLNTabs._qs = 1;
     var tb = routeGetQS('tab');
     if (tb && LNTABS.some(function (t) { return t[0] === tb; })) lnSub = tb;
+    // deep link to one lineup: /lineups?y=2024&w=7&o=Brian
+    if (CURPAGE === 'lineups' && routeGetQS('y') && !PENDING_LU) {
+      PENDING_LU = { y: String(routeGetQS('y')), w: String(routeGetQS('w') || ''), o: routeGetQS('o') || '' };
+      if (!tb) lnSub = 'lineup';
+    }
   }
   if (el('lnPills').innerHTML) return;
   el('lnPills').innerHTML = LNTABS.map(function (t) {
@@ -8479,6 +8562,7 @@ function lineupTableHtml(owner, rows, pts) {
 function renderLineup() {
   var y = el('selLUYear').value, w = el('selLUWeek').value, owner = el('selLUOwner').value;
   if (!y || !w || !owner) return;
+  setTimeout(function () { try { qsWrite_('lineups'); } catch (eQ) { } }, 0);
   var wd = WEEKROS[y + '|' + w];
   if (!wd) return;
   var meta = null;
