@@ -285,7 +285,7 @@
   .pathcard.byecard { border-left-color: #1d5fa8; }
   .pathlines > li.scli { list-style: none; margin-left: -18px; }
   table.dvros td .pmeta { font-size: 11.5px; color: var(--muted); }
-  @media (max-width: 560px) { table.dvros:not(.one) th:nth-child(7), table.dvros:not(.one) td:nth-child(7) { display: none; } table.dvros th, table.dvros td { padding-left: 5px; padding-right: 5px; } }
+  @media (max-width: 560px) { table.dvros th:nth-child(1), table.dvros td:nth-child(1) { display: none; } table.dvros th, table.dvros td { padding-left: 5px; padding-right: 5px; } }
   .scmust { padding: 7px 10px; margin: 5px 0 7px; background: var(--bg); border-radius: 8px; line-height: 1.5; font-size: 13.5px; }
   .sclist { list-style: none; margin: 4px 0 0; padding: 0; }
   .sclist li { padding: 7px 0; border-top: 1px solid var(--line); line-height: 1.5; font-size: 13.5px; }
@@ -1302,7 +1302,7 @@ try { var _cc = localStorage.getItem('rtb_cfg_v1'); if (_cc) CONFIG = JSON.parse
 // ---------- static-site adapter ----------
 // The pages are served from GitHub Pages; the data still comes live from the
 // Google Sheet through the league's Apps Script JSON API.
-var RTB_BUILD = '1218.1352';
+var RTB_BUILD = '1229.0724';
 window.RTB_BUILD = RTB_BUILD;
 var API_URL = 'https://script.google.com/macros/s/AKfycbzkXxO6P94GnRy9l3Uu9982gwv2D_BP1JF31diQ2KLCoAc-cr7jSWFenzf7KrXeHgevBQ/exec';
 var google = { script: {} };
@@ -2873,6 +2873,14 @@ var RECSETS = {
   std: [['all', 'All games'], ['regular', 'Regular season'], ['post', 'All post-season'], ['playoffs', 'Playoffs only'], ['consol', 'Consolation ladder only']],
   post: [['post', 'All post-season'], ['playoffs', 'Playoffs only'], ['consol', 'Consolation ladder only']]
 };
+// single rounds of the post-season, matched on the game's week label
+var RECROUNDS = [
+  ['rd1', 'Playoffs: first round', 'Playoffs: RD 1'], ['rd2', 'Playoffs: second round', 'Semi-Finals'],
+  ['champ', 'Championship', 'Championship'], ['third', '3rd place game', '3rd Place Game'],
+  ['wcons', 'Winner\u2019s consolation', 'Winner\u2019s Consolation'],
+  ['cchamp', 'Consolation championship', 'Consolation Championship'], ['sacko', 'Sacko', 'Sacko']];
+RECROUNDS.forEach(function (x) { RECSETS.std.push([x[0], x[1]]); RECSETS.post.push([x[0], x[1]]); });
+function recRoundLabel_(fs) { var x = RECROUNDS.filter(function (q) { return q[0] === fs; })[0]; return x ? x[2] : null; }
 var recGroup = 'careers';
 function buildRecSel(want) {
   var grp = RECGROUPS.filter(function (g2) { return g2[0] === recGroup; })[0];
@@ -2957,6 +2965,8 @@ function renderRecords() {
     // playoffs = title bracket and 3rd place game (the winner's consolation teams are already out)
     if (fs === 'playoffs') return r[G('PlayoffGame')] === true;
     if (fs === 'consol') return r[G('ConsolationGame')] === true;
+    var rl = recRoundLabel_(fs);
+    if (rl) return String(r[G('WeekLabel')] || '').replace(/Consulation/g, 'Consolation').replace(/'/g, '\u2019') === rl;
     return true;
   }
   var SETNOTE = ' Playoffs = the title bracket and 3rd place game. The consolation ladder is seeds 7\u201312. The winner\u2019s consolation (round-1 losers) only counts under All post-season.';
@@ -2976,7 +2986,7 @@ function renderRecords() {
       a2.pf += Number(r[G('PointsFor')]) || 0; a2.pa += Number(r[G('PointsAgainst')]) || 0; a2.g++;
       if (r[G('Result')] === 'W') a2.w++; else if (r[G('Result')] === 'L') a2.l++;
     });
-    var minG = (fs === 'post' || fs === 'playoffs' || fs === 'consol') ? 1 : 8;
+    var minG = (fs !== 'all' && fs !== 'regular') ? 1 : 8;
     var seaL = Object.keys(agS).map(function (k2) { return agS[k2]; }).filter(function (a2) { return a2.g >= minG; });
     var isPA = v === 'paseason' || v === 'lowpaseason', isDf = v === 'diffhi' || v === 'difflo';
     function sv(a2) { return (isDf ? a2.pf - a2.pa : isPA ? a2.pa : a2.pf) / a2.g; }
@@ -9449,7 +9459,7 @@ function renderDevy() {
     var hasKtc = nRanked > 0, stamp = '';
     if (i.ktcAt > -1) allHeld.forEach(function (r) { var d = r[i.ktcAt]; if (d && !stamp) stamp = /^\d{4}-\d\d-\d\d/.test(String(d)) ? String(d).slice(0, 10) : String(d); });
     var oneOwner = fo !== 'All owners';
-    var heads = ['#', 'Player'].concat(oneOwner ? [] : ['Owner']).concat(['RTB rank', 'Devy ranking', 'Draft class', 'Cost']);
+    var heads = ['#', 'Player'].concat(oneOwner ? [] : ['Owner']).concat(['League rank', 'KTC rank', 'Draft class', 'Keeper price']);
     // filtered to one owner, the table sits in his card
     el('dvRosterCards').innerHTML = oneOwner
       ? '<div><div class="card squad" style="max-width:760px;overflow-x:auto"><div class="shead"><div class="sname">' +
@@ -9462,7 +9472,7 @@ function renderDevy() {
         var cy = i.yr > -1 ? String(r[i.yr] == null ? '' : r[i.yr]).trim() : '';
         var url = i.ktcUrl > -1 ? String(r[i.ktcUrl] || '').trim() : '';
         var nm = '<b>' + r[i.player] + '</b>' + (String(r[i.status]).toLowerCase() === 'declared' ? ' <span class="chip seed">Declared</span>' : '') +
-          '<div class="pmeta">' + r[i.school] + (cy ? ' · ' + cy : '') + (orig && orig !== o ? ' · via ' + orig : '') + '</div>';
+          '<div class="pmeta">' + r[i.school] + (cy ? ' · ' + cy : '') + '</div>';
         var dr = k == null || i.ktcPos < 0 ? '' : String(r[i.ktcPos] || '');
         return [k == null ? '—' : lgRank[r[i.player]], nm]
           .concat(oneOwner ? [] : [o])
@@ -9471,9 +9481,10 @@ function renderDevy() {
             r[i.cls] == null ? '' : r[i.cls], typeof r[i.cost] === 'number' ? '$' + Math.round(r[i.cost]) : (r[i.cost] || '')]);
       }), oneOwner ? [0, 4, 5] : [0, 5, 6], [], 0, -1);
     el('dvRosterNote').innerHTML = hasKtc
-      ? '<b>#</b> and <b>RTB rank</b> count only the devy players our league holds (RB1 = the best running back any of us owns). ' +
-        '<b>Devy ranking</b> is his position rank among all college players on <a href="https://keeptradecut.com/devy-rankings" target="_blank" rel="noopener">KeepTradeCut</a>' +
-        (stamp ? ', as of ' + stamp : '') + '; a dash means he is not ranked there. <b>Draft class</b> is the first NFL draft he can enter.'
+      ? '<b>League rank</b> is where he stands among the devy players our owners hold (RB1 = the best running back any of us owns). ' +
+        '<b>KTC rank</b> is his position rank among all college players on <a href="https://keeptradecut.com/devy-rankings" target="_blank" rel="noopener">KeepTradeCut</a>' +
+        (stamp ? ', as of ' + stamp : '') + '; a dash means he is not ranked there. <b>Draft class</b> is the first NFL draft he can enter. ' +
+        '<b>Keeper price</b> is what it costs to keep him once he is drafted into the NFL.'
       : 'Players still in college or declared for the NFL draft. KeepTradeCut ranks appear here after the weekly scan has run once.';
   } else if (dvSub === 'history') {
     var fy = el('selDvYear').value, fo2 = el('selDvOwner').value,
