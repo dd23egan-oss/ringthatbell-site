@@ -590,6 +590,7 @@
     #recTable[data-v="p_picks"] { font-size: 10.5px; } #recTable[data-v="p_picks"] td, #recTable[data-v="p_picks"] th { padding-left: 3px; padding-right: 3px; white-space: normal; }
     #opDivs th:nth-child(4), #opDivs td:nth-child(4) { display: none; }
   }
+  @media (max-width: 560px) { #recTable[data-v="p_round"] th:nth-child(n+9), #recTable[data-v="p_round"] td:nth-child(n+9) { display: none; } }
   @media (max-width: 380px) {
     .view .twrap table { font-size: 11.5px; }
     .view .twrap th, .view .twrap td { padding-left: 3px; padding-right: 3px; }
@@ -1302,7 +1303,7 @@ try { var _cc = localStorage.getItem('rtb_cfg_v1'); if (_cc) CONFIG = JSON.parse
 // ---------- static-site adapter ----------
 // The pages are served from GitHub Pages; the data still comes live from the
 // Google Sheet through the league's Apps Script JSON API.
-var RTB_BUILD = '1229.0724';
+var RTB_BUILD = '1229.0727';
 window.RTB_BUILD = RTB_BUILD;
 var API_URL = 'https://script.google.com/macros/s/AKfycbzkXxO6P94GnRy9l3Uu9982gwv2D_BP1JF31diQ2KLCoAc-cr7jSWFenzf7KrXeHgevBQ/exec';
 var google = { script: {} };
@@ -3148,6 +3149,22 @@ function renderRecords() {
       if (r[S('PlayoffAppearance')] === true) t3.po++;
       if (r[S('LeagueChampion')] === true) t3.t++;
     });
+    // one round picked: count trips to that game and how they ended, instead of playoff trips and titles
+    var RND = { rd1: ['First-round games', 'Advanced', 'w'], rd2: ['Second-round games', 'Reached the final', 'w'],
+      champ: ['Title games', 'Titles', 'w'], third: ['3rd place games', '3rd place finishes', 'w'],
+      wcons: ['Winner\u2019s consolation games', 'Won', 'w'], cchamp: ['Consolation title games', 'Consolation titles', 'w'],
+      sacko: ['Sacko games', 'Sackos (lost it)', 'l'] }[fs];
+    if (RND) {
+      sortableTable('recTable', ['Owner', RND[0], RND[1], 'W', 'L', 'Win %', 'PF / game', 'PA / game', 'High', 'Low'],
+        Object.keys(pc).map(function (o3) {
+          var a3 = pc[o3];
+          return ['<b>' + o3 + '</b>', a3.g, a3[RND[2]], a3.w, a3.l, pct(a3.w, a3.l), n1(a3.pf / a3.g), n1(a3.pa / a3.g), n1(a3.hi), n1(a3.lo)];
+        }), [1, 2, 3, 4, 5, 6, 7, 8, 9], [], 2, 1);
+      el('recTable').dataset.v = 'p_round';   // phones: keep the appearance column (the career layout hides column 2)
+      el('recNote').textContent = 'Only owners who have played in this game are listed. ' +
+        (fs === 'sacko' ? 'The loser of the Sacko game finishes last.' : fs === 'third' ? 'The winner of the 3rd place game finishes third.' : '');
+      return;
+    }
     sortableTable('recTable', ['Owner', 'Games', 'W', 'L', 'Win %', 'PF / game', 'PA / game', 'High', 'Low', 'Playoff trips', 'Titles'],
       Object.keys(pc).map(function (o3) {
         var a3 = pc[o3], t3 = tit[o3] || { po: 0, t: 0 };
