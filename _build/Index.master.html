@@ -3073,13 +3073,20 @@ function renderRecords() {
     DATA.seasons.rows.forEach(function (r) {
       var o = r[S('Owner')];
       if (!agg[o]) agg[o] = { w: 0, l: 0, pf: 0, pa: 0, t: 0, po: 0, r2: 0, r3: 0, dt: 0 };
-      agg[o].w += r[S('Wins')]; agg[o].l += r[S('Losses')];
-      agg[o].pf += r[S('PointsFor')]; agg[o].pa += r[S('PointsAgainst')];
       if (r[S('LeagueChampion')] === true) agg[o].t++;
       if (r[S('PlayoffAppearance')] === true) agg[o].po++;
       if (r[S('RunnerUp')] === true) agg[o].r2++;
       if (r[S('ThirdPlace')] === true) agg[o].r3++;
       if (r[S('DivisionChampion')] === true) agg[o].dt++;
+    });
+    // wins, losses and points come from the game log, so the season in progress counts too
+    DATA.games.rows.forEach(function (r) {
+      if (r[G('Set')] !== 'Regular Season') return;
+      var o = r[G('Owner')], pf = Number(r[G('PointsFor')]) || 0, pa = Number(r[G('PointsAgainst')]) || 0;
+      if (!o || (!pf && !pa)) return;
+      if (!agg[o]) agg[o] = { w: 0, l: 0, pf: 0, pa: 0, t: 0, po: 0, r2: 0, r3: 0, dt: 0 };
+      if (pf > pa) agg[o].w++; else agg[o].l++;
+      agg[o].pf += pf; agg[o].pa += pa;
     });
     var list = Object.keys(agg).map(function (o) { var a = agg[o]; a.o = o; return a; })
       .sort(function (a, b) { return (b.w / (b.w + b.l)) - (a.w / (a.w + a.l)); });
@@ -3091,7 +3098,7 @@ function renderRecords() {
     });
     sortableTable('recTable', ['#', 'Owner', 'W', 'L', 'Win %', 'GB', 'PF', 'PA', 'Titles', '2nd', '3rd', 'Div titles', 'Playoffs'],
       rows, [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], [0]);
-    note = 'Regular-season records, all seasons combined. GB = games back of the win-percentage leader.';
+    note = 'Regular-season records, all seasons combined, including the current season. Post-season games are not counted here; see the Post-season tab. Titles, finishes and playoff trips are added when a season is final. GB = games back of the win-percentage leader.';
   } else if (v === 'bestseason') {
     var rows3 = DATA.seasons.rows.slice()
       .sort(function (a, b) { return b[S('PointsFor')] - a[S('PointsFor')]; })
@@ -8653,11 +8660,13 @@ function renderOwnerPage() {
     return r[go] === O && ((Number(r[gpf]) || 0) || (Number(r[gpa]) || 0));
   });
   var W = 0, L = 0, PF = 0, perY = {}, h2h = {}, weeks = [];
+  var gsetP = G('Set'), RW = 0, RL = 0, RPF = 0, RG = 0;   // regular season only: matches the record book's all-time standings
   mine.forEach(function (r) {
     var pf = Number(r[gpf]) || 0, pa = Number(r[gpa]) || 0, y = Number(r[gy]);
     var win = pf > pa;
     if (win) W++; else L++;
     PF += pf;
+    if (r[gsetP] === 'Regular Season') { if (win) RW++; else RL++; RPF += pf; RG++; }
     var e2 = perY[y] = perY[y] || { w: 0, l: 0, pf: 0, g: 0 };
     e2[win ? 'w' : 'l']++; e2.pf += pf; e2.g++;
     var opp = String(r[gop] == null ? '' : r[gop]);
@@ -8679,9 +8688,10 @@ function renderOwnerPage() {
     var o2 = r[go]; if (!o2) return;
     var pf2 = Number(r[gpf]) || 0, pa2 = Number(r[gpa]) || 0;
     if (!pf2 && !pa2) return;
-    var e4 = lgAll[o2] = lgAll[o2] || { w: 0, l: 0, pf: 0 };
+    var e4 = lgAll[o2] = lgAll[o2] || { w: 0, l: 0, pf: 0, rw: 0, rl: 0, rpf: 0 };
     if (pf2 > pa2) e4.w++; else e4.l++;
     e4.pf += pf2;
+    if (r[G('Set')] === 'Regular Season') { if (pf2 > pa2) e4.rw++; else e4.rl++; e4.rpf += pf2; }
   });
   var chCnt = {}, scCnt = {}, poCnt = {}, dvCnt = {};
   DATA.champions.rows.forEach(function (r) {
@@ -8714,10 +8724,11 @@ function renderOwnerPage() {
     return (tie ? 'T-' : '') + ordS(higher + 1) + ' in the league';
   }
   var html = '<div class="cards">' +
-    card('Career record', W + '-' + L,
-      pct(W, L) + ' · ' + rankTxt(function (o2) { var a4 = lgAll[o2]; return a4 && a4.w + a4.l ? a4.w / (a4.w + a4.l) : 0; })) +
-    card('Points for', n1(PF),
-      n1(mine.length ? PF / mine.length : 0) + ' per game · ' + rankTxt(function (o2) { return lgAll[o2] ? lgAll[o2].pf : 0; })) +
+    card('Regular-season record', RW + '-' + RL,
+      pct(RW, RL) + ' · ' + rankTxt(function (o2) { var a4 = lgAll[o2]; return a4 && a4.rw + a4.rl ? a4.rw / (a4.rw + a4.rl) : 0; }) +
+      ' · post-season ' + (W - RW) + '-' + (L - RL)) +
+    card('Regular-season points', n1(RPF),
+      n1(RG ? RPF / RG : 0) + ' per game · ' + rankTxt(function (o2) { return lgAll[o2] ? lgAll[o2].rpf : 0; })) +
     card('Championships', champs.length ? champs.length : '—',
       (champs.join(', ') || 'still chasing') + ' · ' + rankTxt(function (o2) { return chCnt[o2] || 0; })) +
     card('Scoring titles', scor.length ? scor.length : '—',
