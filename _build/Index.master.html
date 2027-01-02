@@ -1268,7 +1268,7 @@
     </div>
     <div class="dsub" id="trsub-frat">
       <div class="controls">
-        <label for="selFratSec">Section</label><select id="selFratSec"><option>All sections</option></select>
+        <label for="selFratSec">Order</label><select id="selFratSec"><option>All orders</option></select>
         <label for="selFratSet">Games</label><select id="selFratSet"><option value="all">All games</option><option value="regular">Regular season</option><option value="post">Post-season</option></select>
       </div>
       <div class="note" id="fratNote"></div>
@@ -7820,7 +7820,7 @@ var QSBIND = {
     ['selDvStatus', 'status', 'history'], ['inpDvPlayer', 'player', 'history'], ['selDvPick', 'pick', 'history']] },
   taxisquads: { b: [['selSquadOwner', 'owner']] },
   thisweek: { b: [['selTWGame', 'game', null, { text: 1 }]] },
-  trophy: { sub: function () { return trSub; }, b: [['selFratSec', 'section', 'frat'], ['selFratSet', 'games', 'frat']] }
+  trophy: { sub: function () { return trSub; }, b: [['selFratSec', 'order', 'frat'], ['selFratSet', 'games', 'frat']] }
 };
 var QSSTATE = {}, QS_FIRST = null, QS0 = null;
 try { QS0 = new URLSearchParams(location.search); } catch (eQ) { QS0 = null; }
@@ -10032,10 +10032,10 @@ function renderHonor(key) {
 function renderFraternal() {
   var secSel = el('selFratSec'), setSel = el('selFratSet');
   if (secSel.options.length <= 1) {
-    secSel.innerHTML = '<option>All sections</option>' + FRAT_DATA.pairs.map(function (p) { return '<option>' + p.join(' vs ') + '</option>'; }).join('');
+    secSel.innerHTML = '<option>All orders</option>' + [].concat.apply([], FRAT_DATA.pairs).map(function (g) { return '<option>' + g + '</option>'; }).join('');
     secSel.onchange = renderFraternal; setSel.onchange = renderFraternal;
   }
-  var fset = setSel.value, fsec = secSel.selectedIndex;   // 0 = all sections
+  var fset = setSel.value, fsec = secSel.selectedIndex > 0 ? secSel.value : '';   // '' = every order
   // records come from the game log (same numbers as the record book's Career records)
   var career = {};
   DATA.games.rows.forEach(function (r) {
@@ -10058,8 +10058,8 @@ function renderFraternal() {
   var years = Object.keys(byYear).map(Number).sort(function (a, b) { return a - b; });
   var html = '';
   FRAT_DATA.pairs.forEach(function (pair, pi) {
-    if (fsec > 0 && pi !== fsec - 1) return;
     pair.forEach(function (gname) {
+      if (fsec && gname !== fsec) return;
       var members = FRAT_DATA.groups[gname] || [];
       var recs = members.filter(function (m) { return career[m]; })
         .map(function (m) { return { o: m, w: career[m].w, l: career[m].l }; })
