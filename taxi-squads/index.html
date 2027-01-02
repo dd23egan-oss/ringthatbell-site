@@ -1303,7 +1303,7 @@ try { var _cc = localStorage.getItem('rtb_cfg_v1'); if (_cc) CONFIG = JSON.parse
 // ---------- static-site adapter ----------
 // The pages are served from GitHub Pages; the data still comes live from the
 // Google Sheet through the league's Apps Script JSON API.
-var RTB_BUILD = '0102.0125';
+var RTB_BUILD = '0102.0126';
 window.RTB_BUILD = RTB_BUILD;
 var API_URL = 'https://script.google.com/macros/s/AKfycbzkXxO6P94GnRy9l3Uu9982gwv2D_BP1JF31diQ2KLCoAc-cr7jSWFenzf7KrXeHgevBQ/exec';
 var google = { script: {} };
@@ -2821,7 +2821,7 @@ var RECGROUPS = [
   ['matchups', 'Matchups', ['highmatch', 'lowmatch', 'blowout', 'closest']],
   ['streaks', 'Streaks', ['#Game by game', 'streakwl', 'streak100', 'streak120', '#Season by season', 'streakseason', 'postreaks']],
   ['allplay', 'Vs. the whole league', ['allplay', 'allplayyear', 'aplucky', 'apunlucky']],
-  ['post', 'Post-season', ['#Owners', 'p_highseason', 'p_picks', '#Single scores', 'p_highgame', 'p_lowgame', 'p_bestloss', 'p_luckywin', '#Matchups', 'p_highmatch', 'p_lowmatch', 'p_blowout', 'p_closest']]
+  ['post', 'Post-season', ['#Owners', 'p_career', 'p_highseason', 'p_picks', '#Single scores', 'p_highgame', 'p_lowgame', 'p_bestloss', 'p_luckywin', '#Matchups', 'p_highmatch', 'p_lowmatch', 'p_blowout', 'p_closest']]
 ];
 // [tab label, full title shown above the table]
 var RECLABELS = {
@@ -2932,12 +2932,10 @@ function initRecTabs(deep) {
 function renderRecords() {
   if (!renderRecords._qs) {
     renderRecords._qs = 1;
-    var rec0 = routeGetQS('rec') || 'career', oldPC = rec0 === 'p_career';   // old link: post-season careers now live on Careers
-    if (oldPC) rec0 = 'career';
-    initRecTabs(rec0);
+    initRecTabs(routeGetQS('rec') || 'career');
     if (CURPAGE === 'records') {
       setSelIf_('selRYear', routeGetQS('year')); setSelIf_('selROwner', routeGetQS('owner'));
-      setSelIf_('selRSet', routeGetQS('games') || (oldPC ? 'post' : '')); setSelIf_('selRPos', routeGetQS('pos'));
+      setSelIf_('selRSet', routeGetQS('games')); setSelIf_('selRPos', routeGetQS('pos'));
     }
   } else {
     initRecTabs(null);

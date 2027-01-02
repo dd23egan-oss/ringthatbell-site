@@ -2716,7 +2716,7 @@ var RECGROUPS = [
   ['matchups', 'Matchups', ['highmatch', 'lowmatch', 'blowout', 'closest']],
   ['streaks', 'Streaks', ['#Game by game', 'streakwl', 'streak100', 'streak120', '#Season by season', 'streakseason', 'postreaks']],
   ['allplay', 'Vs. the whole league', ['allplay', 'allplayyear', 'aplucky', 'apunlucky']],
-  ['post', 'Post-season', ['#Owners', 'p_highseason', 'p_picks', '#Single scores', 'p_highgame', 'p_lowgame', 'p_bestloss', 'p_luckywin', '#Matchups', 'p_highmatch', 'p_lowmatch', 'p_blowout', 'p_closest']]
+  ['post', 'Post-season', ['#Owners', 'p_career', 'p_highseason', 'p_picks', '#Single scores', 'p_highgame', 'p_lowgame', 'p_bestloss', 'p_luckywin', '#Matchups', 'p_highmatch', 'p_lowmatch', 'p_blowout', 'p_closest']]
 ];
 // [tab label, full title shown above the table]
 var RECLABELS = {
@@ -2827,12 +2827,10 @@ function initRecTabs(deep) {
 function renderRecords() {
   if (!renderRecords._qs) {
     renderRecords._qs = 1;
-    var rec0 = routeGetQS('rec') || 'career', oldPC = rec0 === 'p_career';   // old link: post-season careers now live on Careers
-    if (oldPC) rec0 = 'career';
-    initRecTabs(rec0);
+    initRecTabs(routeGetQS('rec') || 'career');
     if (CURPAGE === 'records') {
       setSelIf_('selRYear', routeGetQS('year')); setSelIf_('selROwner', routeGetQS('owner'));
-      setSelIf_('selRSet', routeGetQS('games') || (oldPC ? 'post' : '')); setSelIf_('selRPos', routeGetQS('pos'));
+      setSelIf_('selRSet', routeGetQS('games')); setSelIf_('selRPos', routeGetQS('pos'));
     }
   } else {
     initRecTabs(null);
