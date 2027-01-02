@@ -548,7 +548,7 @@
     .view .twrap th:last-child, .view .twrap td:last-child { padding-right: 7px; }
     .view .twrap .chip { padding: 1px 5px; font-size: 10px; }
     /* widest tables drop their least important columns in portrait; turn the phone sideways to see them all */
-    #recTable[data-v="career"] th:nth-child(1), #recTable[data-v="career"] td:nth-child(1), #recTable[data-v="career"] th:nth-child(6), #recTable[data-v="career"] td:nth-child(6), #recTable[data-v="career"] th:nth-child(8), #recTable[data-v="career"] td:nth-child(8), #recTable[data-v="career"] th:nth-child(11), #recTable[data-v="career"] td:nth-child(11) { display: none; }
+    #recTable[data-v="career"] th:nth-child(1), #recTable[data-v="career"] td:nth-child(1), #recTable[data-v="career"] th:nth-child(10), #recTable[data-v="career"] td:nth-child(10), #recTable[data-v="career"] th:nth-child(8), #recTable[data-v="career"] td:nth-child(8), #recTable[data-v="career"] th:nth-child(11), #recTable[data-v="career"] td:nth-child(11) { display: none; }
     #recTable[data-v="p_career"] th:nth-child(2), #recTable[data-v="p_career"] td:nth-child(2), #recTable[data-v="p_career"] th:nth-child(9), #recTable[data-v="p_career"] td:nth-child(9) { display: none; }
     #seasonTable th:nth-child(8), #seasonTable td:nth-child(8), #seasonTable th:nth-child(9), #seasonTable td:nth-child(9) { display: none; }
     /* draft table: all columns stay; swipe sideways, Player stays pinned */
@@ -2873,8 +2873,6 @@ function renderRecords() {
   if (v === 'career') {
     var setLbl = (el('selRSet').options[el('selRSet').selectedIndex] || {}).text || '';
     el('recTitle').textContent = 'Career records \u00b7 ' + setLbl + (fy === 'All years' ? '' : ' \u00b7 ' + fy);
-    // any post-season choice uses the post-season layout (games, high, low, trips to that round)
-    if (fs !== 'all' && fs !== 'regular') { v = 'pcareer'; el('recTable').dataset.v = 'p_career'; }
   }
   var SETNOTE = ' Playoffs = the title bracket and 3rd place game. The consolation ladder is seeds 7\u201312. The winner\u2019s consolation (round-1 losers) only counts under All post-season.';
   function yearMatch(r) { return fy === 'All years' || Number(r[G('Year')]) === Number(fy); }
@@ -3102,7 +3100,7 @@ function renderRecords() {
     });
     Object.keys(agg).forEach(function (o) { if (!agg[o].w && !agg[o].l) delete agg[o]; });
     var list = Object.keys(agg).map(function (o) { var a = agg[o]; a.o = o; return a; })
-      .sort(function (a, b) { return (b.w / (b.w + b.l)) - (a.w / (a.w + a.l)); });
+      .sort(function (a, b) { return (b.w / (b.w + b.l)) - (a.w / (a.w + a.l)) || b.w - a.w; });
     var lead = list[0];
     var rows = list.map(function (a, i) {
       var gb = ((lead.w - a.w) + (a.l - lead.l)) / 2;
@@ -3111,7 +3109,9 @@ function renderRecords() {
     });
     sortableTable('recTable', ['#', 'Owner', 'W', 'L', 'Win %', 'GB', 'PF', 'PA', 'Titles', '2nd', '3rd', 'Div titles', 'Playoffs'],
       rows, [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], [0]);
-    note = (fs === 'regular' ? 'Regular-season games only' : 'Every game: regular season, playoffs and consolation games') + ', including the current season. Use the Games filter to switch between all games, the regular season, the post-season or a single round. Titles, finishes and playoff trips are added when a season is final. GB = games back of the win-percentage leader.';
+    note = ({ all: 'Every game: regular season, playoffs and consolation games', regular: 'Regular-season games only' }[fs] ||
+      'Only ' + ((el('selRSet').options[el('selRSet').selectedIndex] || {}).text || '').toLowerCase() + ' games') +
+      ', including the current season. Use the Games filter to switch between all games, the regular season, the post-season or a single round. Titles, finishes, division titles and playoff trips are career totals and are added when a season is final. GB = games back of the win-percentage leader.';
   } else if (v === 'bestseason') {
     var rows3 = DATA.seasons.rows.slice()
       .sort(function (a, b) { return b[S('PointsFor')] - a[S('PointsFor')]; })
