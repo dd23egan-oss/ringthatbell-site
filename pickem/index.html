@@ -1307,7 +1307,7 @@ try { var _cc = localStorage.getItem('rtb_cfg_v1'); if (_cc) CONFIG = JSON.parse
 // ---------- static-site adapter ----------
 // The pages are served from GitHub Pages; the data still comes live from the
 // Google Sheet through the league's Apps Script JSON API.
-var RTB_BUILD = '0102.0131';
+var RTB_BUILD = '0102.0136';
 window.RTB_BUILD = RTB_BUILD;
 var API_URL = 'https://script.google.com/macros/s/AKfycbzkXxO6P94GnRy9l3Uu9982gwv2D_BP1JF31diQ2KLCoAc-cr7jSWFenzf7KrXeHgevBQ/exec';
 var google = { script: {} };
@@ -2952,7 +2952,7 @@ function renderRecords() {
   el('recTitle').textContent = RECLABELS[v] ? RECLABELS[v][1] : '';
   var isPost = v.indexOf('p_') === 0;
   if (isPost) v = v.slice(2);
-  if (isPost && v === 'career') v = 'pcareer';
+  if (isPost && v === 'career') el('recTable').dataset.v = 'career';   // same table and phone layout as the Careers tab
   var usesSet = ['career', 'bestseason', 'highgame', 'blowout', 'closest', 'lowgame', 'highmatch', 'lowmatch', 'thresholds', 'topweeks', 'topseasons', 'bestloss', 'luckywin', 'highseason', 'lowseason', 'paseason', 'lowpaseason', 'diffhi', 'difflo', 'hiweek', 'loweek', 'pcareer'].indexOf(v) > -1;
   var isPos = v === 'posbest' || v === 'posworst';
   el('recFP').style.display = isPos ? 'flex' : 'none';
@@ -3206,6 +3206,16 @@ function renderRecords() {
     Object.keys(agg).forEach(function (o) { if (!agg[o].w && !agg[o].l) delete agg[o]; });
     var list = Object.keys(agg).map(function (o) { var a = agg[o]; a.o = o; return a; })
       .sort(function (a, b) { return (b.w / (b.w + b.l)) - (a.w / (a.w + a.l)) || b.w - a.w; });
+    if (recRoundLabel_(fs)) {
+      // a single game (3rd place game, championship...): trips there and the record in it say everything
+      list.sort(function (a, b) { return fs === 'sacko' ? b.l - a.l || a.w - b.w : b.w - a.w || a.l - b.l; });   // Sacko: most losses first
+      el('recTable').dataset.v = 'p_round';
+      sortableTable('recTable', ['#', 'Owner', 'Appearances', 'W', 'L', 'Win %'],
+        list.map(function (a, i) { return [i + 1, '<b>' + a.o + '</b>', a.w + a.l, a.w, a.l, pct(a.w, a.l)]; }), [0, 2, 3, 4, 5], [0]);
+      el('recNote').textContent = 'Only owners who have played in this game are listed.' +
+        (fs === 'sacko' ? ' The loser of the Sacko game finishes last.' : fs === 'third' ? ' The winner finishes third.' : fs === 'champ' ? ' A win is a title.' : '');
+      return;
+    }
     var lead = list[0];
     var rows = list.map(function (a, i) {
       var gb = ((lead.w - a.w) + (a.l - lead.l)) / 2;
