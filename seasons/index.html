@@ -1303,7 +1303,7 @@ try { var _cc = localStorage.getItem('rtb_cfg_v1'); if (_cc) CONFIG = JSON.parse
 // ---------- static-site adapter ----------
 // The pages are served from GitHub Pages; the data still comes live from the
 // Google Sheet through the league's Apps Script JSON API.
-var RTB_BUILD = '0102.0057';
+var RTB_BUILD = '0102.0125';
 window.RTB_BUILD = RTB_BUILD;
 var API_URL = 'https://script.google.com/macros/s/AKfycbzkXxO6P94GnRy9l3Uu9982gwv2D_BP1JF31diQ2KLCoAc-cr7jSWFenzf7KrXeHgevBQ/exec';
 var google = { script: {} };
@@ -2821,11 +2821,11 @@ var RECGROUPS = [
   ['matchups', 'Matchups', ['highmatch', 'lowmatch', 'blowout', 'closest']],
   ['streaks', 'Streaks', ['#Game by game', 'streakwl', 'streak100', 'streak120', '#Season by season', 'streakseason', 'postreaks']],
   ['allplay', 'Vs. the whole league', ['allplay', 'allplayyear', 'aplucky', 'apunlucky']],
-  ['post', 'Post-season', ['#Owners', 'p_career', 'p_highseason', 'p_picks', '#Single scores', 'p_highgame', 'p_lowgame', 'p_bestloss', 'p_luckywin', '#Matchups', 'p_highmatch', 'p_lowmatch', 'p_blowout', 'p_closest']]
+  ['post', 'Post-season', ['#Owners', 'p_highseason', 'p_picks', '#Single scores', 'p_highgame', 'p_lowgame', 'p_bestloss', 'p_luckywin', '#Matchups', 'p_highmatch', 'p_lowmatch', 'p_blowout', 'p_closest']]
 ];
 // [tab label, full title shown above the table]
 var RECLABELS = {
-  career: ['All-time standings', 'All-time regular-season standings'],
+  career: ['Career records', 'Career records'],
   thresholds: ['Big weeks & duds', 'Weeks of 150+, 120+ and under 100 points, by owner'],
   bestrec: ['Best records', 'Best regular-season records'],
   worstrec: ['Worst records', 'Worst regular-season records'],
@@ -2920,6 +2920,7 @@ function initRecTabs(deep) {
         el('selRYear').selectedIndex = 0; el('selROwner').selectedIndex = 0;   // every tab opens on all years, all owners
         // season records default to the regular season, like the old record book
         if (recGroup === 'seasons' && el('selRSet').value === 'all') el('selRSet').value = 'regular';
+        if (recGroup === 'careers') el('selRSet').value = 'all';   // careers open on all-time
         ensureAggs(); renderRecords();
       };
     });
@@ -2931,10 +2932,12 @@ function initRecTabs(deep) {
 function renderRecords() {
   if (!renderRecords._qs) {
     renderRecords._qs = 1;
-    initRecTabs(routeGetQS('rec') || 'career');
+    var rec0 = routeGetQS('rec') || 'career', oldPC = rec0 === 'p_career';   // old link: post-season careers now live on Careers
+    if (oldPC) rec0 = 'career';
+    initRecTabs(rec0);
     if (CURPAGE === 'records') {
       setSelIf_('selRYear', routeGetQS('year')); setSelIf_('selROwner', routeGetQS('owner'));
-      setSelIf_('selRSet', routeGetQS('games')); setSelIf_('selRPos', routeGetQS('pos'));
+      setSelIf_('selRSet', routeGetQS('games') || (oldPC ? 'post' : '')); setSelIf_('selRPos', routeGetQS('pos'));
     }
   } else {
     initRecTabs(null);
@@ -2948,12 +2951,12 @@ function renderRecords() {
   var isPost = v.indexOf('p_') === 0;
   if (isPost) v = v.slice(2);
   if (isPost && v === 'career') v = 'pcareer';
-  var usesSet = ['bestseason', 'highgame', 'blowout', 'closest', 'lowgame', 'highmatch', 'lowmatch', 'thresholds', 'topweeks', 'topseasons', 'bestloss', 'luckywin', 'highseason', 'lowseason', 'paseason', 'lowpaseason', 'diffhi', 'difflo', 'hiweek', 'loweek', 'pcareer'].indexOf(v) > -1;
+  var usesSet = ['career', 'bestseason', 'highgame', 'blowout', 'closest', 'lowgame', 'highmatch', 'lowmatch', 'thresholds', 'topweeks', 'topseasons', 'bestloss', 'luckywin', 'highseason', 'lowseason', 'paseason', 'lowpaseason', 'diffhi', 'difflo', 'hiweek', 'loweek', 'pcareer'].indexOf(v) > -1;
   var isPos = v === 'posbest' || v === 'posworst';
   el('recFP').style.display = isPos ? 'flex' : 'none';
   var usesYear = usesSet || ['aplucky', 'apunlucky', 'allplay', 'allplayyear', 'lossseason', 'bestrec', 'worstrec', 'posbest', 'posworst', 'picks'].indexOf(v) > -1;
   el('recExtra').innerHTML = '';
-  var usesOwner = usesYear && ['allplay', 'hiweek', 'loweek', 'pcareer'].indexOf(v) === -1;
+  var usesOwner = usesYear && ['allplay', 'hiweek', 'loweek', 'pcareer', 'career'].indexOf(v) === -1;
   el('recFilters').style.display = usesYear ? 'flex' : 'none';
   el('recFY').style.display = usesYear ? 'flex' : 'none';
   el('recFO').style.display = usesOwner ? 'flex' : 'none';
@@ -2969,6 +2972,12 @@ function renderRecords() {
     var rl = recRoundLabel_(fs);
     if (rl) return String(r[G('WeekLabel')] || '').replace(/Consulation/g, 'Consolation').replace(/'/g, '\u2019') === rl;
     return true;
+  }
+  if (v === 'career') {
+    var setLbl = (el('selRSet').options[el('selRSet').selectedIndex] || {}).text || '';
+    el('recTitle').textContent = 'Career records \u00b7 ' + setLbl + (fy === 'All years' ? '' : ' \u00b7 ' + fy);
+    // any post-season choice uses the post-season layout (games, high, low, trips to that round)
+    if (fs !== 'all' && fs !== 'regular') { v = 'pcareer'; el('recTable').dataset.v = 'p_career'; }
   }
   var SETNOTE = ' Playoffs = the title bracket and 3rd place game. The consolation ladder is seeds 7\u201312. The winner\u2019s consolation (round-1 losers) only counts under All post-season.';
   function yearMatch(r) { return fy === 'All years' || Number(r[G('Year')]) === Number(fy); }
@@ -3170,12 +3179,13 @@ function renderRecords() {
         var a3 = pc[o3], t3 = tit[o3] || { po: 0, t: 0 };
         return ['<b>' + o3 + '</b>', a3.g, a3.w, a3.l, pct(a3.w, a3.l), n1(a3.pf / a3.g), n1(a3.pa / a3.g), n1(a3.hi), n1(a3.lo), t3.po, t3.t];
       }), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], [], 4, 1);
-    el('recNote').textContent = 'Every post-season game an owner has played, using the Games filter above.' + SETNOTE;
+    el('recNote').textContent = 'Every post-season game an owner has played that fits the Games filter above.' + SETNOTE;
     return;
   }
   if (v === 'career') {
     var agg = {};
     DATA.seasons.rows.forEach(function (r) {
+      if (fy !== 'All years' && Number(r[S('Year')]) !== Number(fy)) return;
       var o = r[S('Owner')];
       if (!agg[o]) agg[o] = { w: 0, l: 0, pf: 0, pa: 0, t: 0, po: 0, r2: 0, r3: 0, dt: 0 };
       if (r[S('LeagueChampion')] === true) agg[o].t++;
@@ -3186,13 +3196,14 @@ function renderRecords() {
     });
     // wins, losses and points come from the game log, so the season in progress counts too
     DATA.games.rows.forEach(function (r) {
-      if (r[G('Set')] !== 'Regular Season') return;
+      if (!setMatch(r) || !yearMatch(r)) return;
       var o = r[G('Owner')], pf = Number(r[G('PointsFor')]) || 0, pa = Number(r[G('PointsAgainst')]) || 0;
       if (!o || (!pf && !pa)) return;
       if (!agg[o]) agg[o] = { w: 0, l: 0, pf: 0, pa: 0, t: 0, po: 0, r2: 0, r3: 0, dt: 0 };
       if (pf > pa) agg[o].w++; else agg[o].l++;
       agg[o].pf += pf; agg[o].pa += pa;
     });
+    Object.keys(agg).forEach(function (o) { if (!agg[o].w && !agg[o].l) delete agg[o]; });
     var list = Object.keys(agg).map(function (o) { var a = agg[o]; a.o = o; return a; })
       .sort(function (a, b) { return (b.w / (b.w + b.l)) - (a.w / (a.w + a.l)); });
     var lead = list[0];
@@ -3203,7 +3214,7 @@ function renderRecords() {
     });
     sortableTable('recTable', ['#', 'Owner', 'W', 'L', 'Win %', 'GB', 'PF', 'PA', 'Titles', '2nd', '3rd', 'Div titles', 'Playoffs'],
       rows, [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], [0]);
-    note = 'Regular-season records, all seasons combined, including the current season. Post-season games are not counted here; see the Post-season tab. Titles, finishes and playoff trips are added when a season is final. GB = games back of the win-percentage leader.';
+    note = (fs === 'regular' ? 'Regular-season games only' : 'Every game: regular season, playoffs and consolation games') + ', including the current season. Use the Games filter to switch between all games, the regular season, the post-season or a single round. Titles, finishes and playoff trips are added when a season is final. GB = games back of the win-percentage leader.';
   } else if (v === 'bestseason') {
     var rows3 = DATA.seasons.rows.slice()
       .sort(function (a, b) { return b[S('PointsFor')] - a[S('PointsFor')]; })
@@ -8829,11 +8840,11 @@ function renderOwnerPage() {
     return (tie ? 'T-' : '') + ordS(higher + 1) + ' in the league';
   }
   var html = '<div class="cards">' +
-    card('Regular-season record', RW + '-' + RL,
-      pct(RW, RL) + ' · ' + rankTxt(function (o2) { var a4 = lgAll[o2]; return a4 && a4.rw + a4.rl ? a4.rw / (a4.rw + a4.rl) : 0; }) +
-      ' · post-season ' + (W - RW) + '-' + (L - RL)) +
-    card('Regular-season points', n1(RPF),
-      n1(RG ? RPF / RG : 0) + ' per game · ' + rankTxt(function (o2) { return lgAll[o2] ? lgAll[o2].rpf : 0; })) +
+    card('Career record', W + '-' + L,
+      pct(W, L) + ' · ' + rankTxt(function (o2) { var a4 = lgAll[o2]; return a4 && a4.w + a4.l ? a4.w / (a4.w + a4.l) : 0; }) +
+      ' · regular season ' + RW + '-' + RL + ', post-season ' + (W - RW) + '-' + (L - RL)) +
+    card('Points for', n1(PF),
+      n1(mine.length ? PF / mine.length : 0) + ' per game · ' + rankTxt(function (o2) { return lgAll[o2] ? lgAll[o2].pf : 0; })) +
     card('Championships', champs.length ? champs.length : '—',
       (champs.join(', ') || 'still chasing') + ' · ' + rankTxt(function (o2) { return chCnt[o2] || 0; })) +
     card('Scoring titles', scor.length ? scor.length : '—',
