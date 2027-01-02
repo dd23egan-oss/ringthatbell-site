@@ -1267,7 +1267,11 @@
       <div class="note" id="honorNote"></div>
     </div>
     <div class="dsub" id="trsub-frat">
-      <div class="note">Career regular-season records within each fraternal order, plus the best finisher from each group every year.</div>
+      <div class="controls">
+        <label for="selFratSec">Section</label><select id="selFratSec"><option>All sections</option></select>
+        <label for="selFratSet">Games</label><select id="selFratSet"><option value="all">All games</option><option value="regular">Regular season</option><option value="post">Post-season</option></select>
+      </div>
+      <div class="note" id="fratNote"></div>
       <div class="fratgrid" id="fratGrid"></div>
     </div>
   </div>
@@ -7805,7 +7809,8 @@ var QSBIND = {
     ['selDvRosSchool', 'rschool', 'roster'], ['selDvRosYear', 'rclass', 'roster'],
     ['selDvStatus', 'status', 'history'], ['inpDvPlayer', 'player', 'history'], ['selDvPick', 'pick', 'history']] },
   taxisquads: { b: [['selSquadOwner', 'owner']] },
-  thisweek: { b: [['selTWGame', 'game', null, { text: 1 }]] }
+  thisweek: { b: [['selTWGame', 'game', null, { text: 1 }]] },
+  trophy: { sub: function () { return trSub; }, b: [['selFratSec', 'section', 'frat'], ['selFratSet', 'games', 'frat']] }
 };
 var QSSTATE = {}, QS_FIRST = null, QS0 = null;
 try { QS0 = new URLSearchParams(location.search); } catch (eQ) { QS0 = null; }
@@ -10015,13 +10020,26 @@ function renderHonor(key) {
     : key === 'seed1' ? 'Regular-season top seeds.' : '';
 }
 function renderFraternal() {
-  if (el('fratGrid').innerHTML) return;
+  var secSel = el('selFratSec'), setSel = el('selFratSet');
+  if (secSel.options.length <= 1) {
+    secSel.innerHTML = '<option>All sections</option>' + FRAT_DATA.pairs.map(function (p) { return '<option>' + p.join(' vs ') + '</option>'; }).join('');
+    secSel.onchange = renderFraternal; setSel.onchange = renderFraternal;
+  }
+  var fset = setSel.value, fsec = secSel.selectedIndex;   // 0 = all sections
+  // records come from the game log (same numbers as the record book's Career records)
   var career = {};
-  DATA.seasons.rows.forEach(function (r) {
-    var o = r[S('Owner')];
+  DATA.games.rows.forEach(function (r) {
+    var st = r[G('Set')];
+    if (fset === 'regular' && st !== 'Regular Season') return;
+    if (fset === 'post' && st !== 'Post-Season') return;
+    var o = r[G('Owner')], pf = Number(r[G('PointsFor')]) || 0, pa = Number(r[G('PointsAgainst')]) || 0;
+    if (!o || (!pf && !pa)) return;
     if (!career[o]) career[o] = { w: 0, l: 0 };
-    career[o].w += r[S('Wins')]; career[o].l += r[S('Losses')];
+    if (pf > pa) career[o].w++; else career[o].l++;
   });
+  el('fratNote').textContent = 'Career ' + (fset === 'regular' ? 'regular-season' : fset === 'post' ? 'post-season' : 'all-time') +
+    ' records within each fraternal order' + (fset === 'all' ? ' (regular season and post-season together)' : '') +
+    ', plus the best finisher from each group every year.';
   var byYear = {};
   DATA.seasons.rows.forEach(function (r) {
     var y = r[S('Year')];
@@ -10029,7 +10047,8 @@ function renderFraternal() {
   });
   var years = Object.keys(byYear).map(Number).sort(function (a, b) { return a - b; });
   var html = '';
-  FRAT_DATA.pairs.forEach(function (pair) {
+  FRAT_DATA.pairs.forEach(function (pair, pi) {
+    if (fsec > 0 && pi !== fsec - 1) return;
     pair.forEach(function (gname) {
       var members = FRAT_DATA.groups[gname] || [];
       var recs = members.filter(function (m) { return career[m]; })
